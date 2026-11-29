@@ -24,6 +24,14 @@
         {
           "title": "5 Foi Necessário — IPALPHA KIDS",
           "path": "pergunte-aos-animais-musical/5 Foi Necessário - IPALPHA KIDS.html"
+        },
+        {
+          "title": "6 Abrão Ouviu A Voz — IPALPHA KIDS",
+          "path": "pergunte-aos-animais-musical/6 Abrão Ouviu A Voz - IPALPHA KIDS.html"
+        },
+        {
+          "title": "7 - Cada Parte Dessa História — IPALPHA KIDS",
+          "path": "pergunte-aos-animais-musical/7 - Cada Parte Dessa História - IPALPHA KIDS.html"
         }
       ]
     },
@@ -78,6 +86,79 @@
         {
           "title": "Autor da Vida - Aline Barros",
           "path": "musical_pascoa_UMP_2026/Autor da Vida - Aline Barros.html"
+        }
+      ]
+    },
+    {
+      "name": "EBD 22_11_2026",
+      "directory": "ebd-22-11-2026",
+      "index": "ebd-22-11-2026/index.html",
+      "songs": [
+        {
+          "title": "Tudo É Perda — Felipe Rodrigues",
+          "path": "ebd-22-11-2026/Tudo É Perda - Felipe Rodrigues.html"
+        }
+      ]
+    },
+    {
+      "name": "Culto 22_11_2026",
+      "directory": "culto-22-11-2026",
+      "index": "culto-22-11-2026/index.html",
+      "songs": [
+        {
+          "title": "Alegria — ---",
+          "path": "culto-22-11-2026/Alegria - ---.html"
+        },
+        {
+          "title": "Ele e exaltado — ---",
+          "path": "culto-22-11-2026/Ele e exaltado - ---.html"
+        },
+        {
+          "title": "63 — --",
+          "path": "culto-22-11-2026/63 - --.html"
+        },
+        {
+          "title": "Tudo é perda — --",
+          "path": "culto-22-11-2026/Tudo é perda - --.html"
+        },
+        {
+          "title": "Digno é o senhor — --",
+          "path": "culto-22-11-2026/Digno é o senhor - --.html"
+        }
+      ]
+    },
+    {
+      "name": "Culto 20_11_2026",
+      "directory": "culto-20-11-2026",
+      "index": "culto-20-11-2026/index.html",
+      "songs": [
+        {
+          "title": "Teu Povo — IPALPHA",
+          "path": "culto-20-11-2026/Teu Povo - IPALPHA.html"
+        },
+        {
+          "title": "Te Agradeço — Diante do Trono",
+          "path": "culto-20-11-2026/Te Agradeço - Diante do Trono.html"
+        },
+        {
+          "title": "Grande é o Senhor — Adhemar de Campos",
+          "path": "culto-20-11-2026/Grande é o Senhor - Adhemar de Campos.html"
+        },
+        {
+          "title": "Gratidão — fhop music",
+          "path": "culto-20-11-2026/Gratidão - fhop music.html"
+        },
+        {
+          "title": "62 — Novo cantico",
+          "path": "culto-20-11-2026/62 - Novo cantico.html"
+        },
+        {
+          "title": "Arado — Logos",
+          "path": "culto-20-11-2026/Arado - Logos.html"
+        },
+        {
+          "title": "6 — --",
+          "path": "culto-20-11-2026/6 - --.html"
         }
       ]
     },
