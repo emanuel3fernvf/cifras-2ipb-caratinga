@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Campo Harmônico</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #0b1f1c;
+      --bg-mid: #12352f;
+      --bg-soft: #1a4a41;
+      --ink: #e8f3ef;
+      --ink-dim: #9bb8b0;
+      --accent: #f0a35e;
+      --accent-soft: rgba(240, 163, 94, 0.22);
+      --highlight: #3ecf9a;
+      --highlight-soft: rgba(62, 207, 154, 0.22);
+      --card: rgba(255, 255, 255, 0.06);
+      --card-border: rgba(255, 255, 255, 0.12);
+      --shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Space Grotesk", system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 18%, rgba(62, 207, 154, 0.16), transparent 34%),
+        radial-gradient(circle at 88% 8%, rgba(240, 163, 94, 0.18), transparent 28%),
+        linear-gradient(160deg, var(--bg-deep), var(--bg-mid) 48%, #0e2a26);
+      display: grid;
+      place-items: center;
+      padding: 2rem 1rem 3rem;
+    }
+
+    .shell {
+      width: min(960px, 100%);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+      border: 1px solid var(--card-border);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      padding: 2rem 1.5rem 1.75rem;
+      animation: rise 0.7s ease both;
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(18px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    header {
+      margin-bottom: 1.75rem;
+    }
+
+    h1 {
+      margin: 0 0 0.35rem;
+      font-family: "Fraunces", Georgia, serif;
+      font-size: clamp(1.8rem, 4vw, 2.5rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--ink-dim);
+      font-size: 0.98rem;
+    }
+
+    .row {
+      margin-bottom: 1.35rem;
+    }
+
+    .label {
+      display: block;
+      margin-bottom: 0.55rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+
+    select {
+      appearance: none;
+      width: min(220px, 100%);
+      padding: 0.85rem 2.4rem 0.85rem 1rem;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background:
+        linear-gradient(45deg, transparent 50%, var(--accent) 50%) calc(100% - 18px) / 7px 7px no-repeat,
+        linear-gradient(135deg, transparent 50%, var(--accent) 50%) calc(100% - 13px) / 7px 7px no-repeat,
+        var(--bg-soft);
+      color: var(--ink);
+      font: inherit;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    }
+
+    select:hover,
+    select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+      transform: translateY(-1px);
+    }
+
+    .notes-track {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      gap: 0.45rem;
+      overflow-x: auto;
+      padding-bottom: 0.25rem;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    .notes-track::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    .notes {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 0.45rem;
+      flex: 0 0 auto;
+    }
+
+    .note {
+      flex: 0 0 auto;
+      width: clamp(2rem, 3.4vw, 3rem);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      font-weight: 600;
+      font-size: clamp(0.7rem, 2.1vw, 0.95rem);
+      color: var(--ink-dim);
+      transition:
+        background 0.25s ease,
+        color 0.25s ease,
+        border-color 0.25s ease,
+        transform 0.25s ease,
+        box-shadow 0.25s ease;
+    }
+
+    .note.in-scale {
+      background: var(--highlight-soft);
+      border-color: rgba(62, 207, 154, 0.55);
+      color: #d8fff0;
+      transform: translateY(-2px);
+    }
+
+    .note.link-source {
+      box-shadow: 0 0 0 2px rgba(62, 207, 154, 0.35);
+    }
+
+    .link-stage {
+      position: relative;
+    }
+
+    .links {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .links path {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    .links.visible path {
+      opacity: 0.9;
+    }
+
+    .links path.major {
+      stroke: var(--accent);
+      stroke-width: 4.5;
+    }
+
+    .links path.minor {
+      stroke: var(--highlight);
+      stroke-width: 4.5;
+    }
+
+    .notes-row,
+    .field-wrap {
+      position: relative;
+      z-index: 2;
+    }
+
+    .field-wrap {
+      margin-top: 2.4rem;
+      min-height: 7.5rem;
+    }
+
+    .field {
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .field.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .chords {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+
+    .chord {
+      border-radius: var(--radius);
+      padding: 0.95rem 0.4rem;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+      border: 1px solid var(--card-border);
+      animation: pop 0.45s ease both;
+    }
+
+    .chord:nth-child(1) { animation-delay: 0.02s; }
+    .chord:nth-child(2) { animation-delay: 0.06s; }
+    .chord:nth-child(3) { animation-delay: 0.10s; }
+    .chord:nth-child(4) { animation-delay: 0.14s; }
+    .chord:nth-child(5) { animation-delay: 0.18s; }
+    .chord:nth-child(6) { animation-delay: 0.22s; }
+    .chord:nth-child(7) { animation-delay: 0.26s; }
+
+    @keyframes pop {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .chord.major {
+      border-color: rgba(240, 163, 94, 0.45);
+      box-shadow: inset 0 0 0 1px rgba(240, 163, 94, 0.12);
+    }
+
+    .chord.minor {
+      border-color: rgba(62, 207, 154, 0.4);
+      box-shadow: inset 0 0 0 1px rgba(62, 207, 154, 0.1);
+    }
+
+    .chord-name {
+      display: block;
+      font-family: "Fraunces", Georgia, serif;
+      font-size: clamp(1rem, 2.6vw, 1.35rem);
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+
+    .chord-quality {
+      display: block;
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+
+    .hint {
+      margin: 0.85rem 0 0;
+      color: var(--ink-dim);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 640px) {
+      .shell {
+        padding: 1.35rem 1rem 1.25rem;
+        border-radius: 20px;
+      }
+
+      .notes-track,
+      .notes {
+        gap: 0.3rem;
+      }
+
+      .note {
+        border-radius: 8px;
+        width: 2rem;
+      }
+
+      .chords {
+        gap: 0.35rem;
+      }
+
+      .chord {
+        padding: 0.7rem 0.2rem;
+        border-radius: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <h1>Campo Harmônico</h1>
+      <p class="subtitle">Escolha um tom e veja as notas da escala e os acordes do campo.</p>
+    </header>
+
+    <section class="row">
+      <label class="label" for="tom">Tom</label>
+      <select id="tom" aria-label="Selecionar tom">
+        <option value="">Selecione…</option>
+      </select>
+    </section>
+
+    <div class="link-stage" id="link-stage">
+      <section class="row notes-row" aria-label="Duas oitavas cromáticas">
+        <span class="label">Notas · duas oitavas</span>
+        <div class="notes-track">
+          <div class="notes" id="oitava-1"></div>
+          <div class="notes" id="oitava-2"></div>
+        </div>
+      </section>
+
+      <svg class="links" id="links" aria-hidden="true"></svg>
+
+      <section class="field-wrap" aria-live="polite">
+        <div class="field" id="campo">
+          <span class="label">Campo harmônico maior</span>
+          <div class="chords" id="acordes"></div>
+          <p class="hint" id="resumo"></p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
+    // Qualidades no estilo do exemplo: C Dm Em F G Am Bm
+    const QUALITIES = [
+      { suffix: "", label: "Maior", kind: "major" },
+      { suffix: "m", label: "Menor", kind: "minor" },
+      { suffix: "m", label: "Menor", kind: "minor" },
+      { suffix: "", label: "Maior", kind: "major" },
+      { suffix: "", label: "Maior", kind: "major" },
+      { suffix: "m", label: "Menor", kind: "minor" },
+      { suffix: "m", label: "Menor", kind: "minor" },
+    ];
+
+    const tomSelect = document.getElementById("tom");
+    const oitava1 = document.getElementById("oitava-1");
+    const oitava2 = document.getElementById("oitava-2");
+    const notesTrack = document.querySelector(".notes-track");
+    const campo = document.getElementById("campo");
+    const acordes = document.getElementById("acordes");
+    const resumo = document.getElementById("resumo");
+    const linkStage = document.getElementById("link-stage");
+    const linksSvg = document.getElementById("links");
+    const SCROLL_MS = 3000;
+
+    let flatNotes = [];
+    let scrollRaf = null;
+    let scrollingProgrammatically = false;
+
+    function buildSelect() {
+      NOTES.forEach((note) => {
+        const option = document.createElement("option");
+        option.value = note;
+        option.textContent = note;
+        tomSelect.appendChild(option);
+      });
+    }
+
+    function buildOctave(container) {
+      NOTES.forEach((note) => {
+        const el = document.createElement("div");
+        el.className = "note";
+        el.dataset.note = note;
+        el.textContent = note;
+        container.appendChild(el);
+      });
+    }
+
+    function refreshFlatNotes() {
+      flatNotes = [...oitava1.querySelectorAll(".note"), ...oitava2.querySelectorAll(".note")];
+    }
+
+    function scaleNotes(root) {
+      const rootIndex = NOTES.indexOf(root);
+      return MAJOR_STEPS.map((step) => NOTES[(rootIndex + step) % 12]);
+    }
+
+    /** Índices contíguos na fita de 24 notas (sem voltar ao início). */
+    function contiguousScaleIndexes(root) {
+      const rootIndex = NOTES.indexOf(root);
+      return MAJOR_STEPS.map((step) => rootIndex + step);
+    }
+
+    function harmonicField(root) {
+      return scaleNotes(root).map((note, i) => ({
+        note,
+        name: note + QUALITIES[i].suffix,
+        label: QUALITIES[i].label,
+        kind: QUALITIES[i].kind,
+      }));
+    }
+
+    function highlightNotes(root) {
+      const scale = new Set(scaleNotes(root));
+      const linkIndexes = new Set(contiguousScaleIndexes(root));
+
+      flatNotes.forEach((el, i) => {
+        el.classList.toggle("in-scale", scale.has(el.dataset.note));
+        el.classList.toggle("link-source", linkIndexes.has(i));
+      });
+    }
+
+    function clearHighlights() {
+      flatNotes.forEach((el) => {
+        el.classList.remove("in-scale", "link-source");
+      });
+    }
+
+    function clearLinks() {
+      linksSvg.innerHTML = "";
+      linksSvg.classList.remove("visible");
+    }
+
+    function centerBottom(el, origin) {
+      const r = el.getBoundingClientRect();
+      return {
+        x: r.left - origin.left + r.width / 2,
+        y: r.bottom - origin.top,
+      };
+    }
+
+    function centerTop(el, origin) {
+      const r = el.getBoundingClientRect();
+      return {
+        x: r.left - origin.left + r.width / 2,
+        y: r.top - origin.top,
+      };
+    }
+
+    function bezierPath(from, to) {
+      const dy = Math.max(36, (to.y - from.y) * 0.55);
+      const c1 = { x: from.x, y: from.y + dy };
+      const c2 = { x: to.x, y: to.y - dy };
+      return `M ${from.x} ${from.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}`;
+    }
+
+    function offsetInTrack(el) {
+      return el.getBoundingClientRect().left - notesTrack.getBoundingClientRect().left + notesTrack.scrollLeft;
+    }
+
+    function targetScrollForScale(root) {
+      const indexes = contiguousScaleIndexes(root);
+      const first = flatNotes[indexes[0]];
+      const last = flatNotes[indexes[indexes.length - 1]];
+      if (!first || !last) return 0;
+
+      const left = offsetInTrack(first);
+      const right = offsetInTrack(last) + last.offsetWidth;
+      const scaleWidth = right - left;
+      const view = notesTrack.clientWidth;
+      const maxScroll = Math.max(0, notesTrack.scrollWidth - view);
+
+      let target;
+      if (scaleWidth <= view) {
+        target = left - (view - scaleWidth) / 2;
+      } else {
+        target = left + scaleWidth / 2 - view / 2;
+      }
+
+      return Math.min(maxScroll, Math.max(0, target));
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function drawLinks(root) {
+      if (!root || !campo.classList.contains("visible")) {
+        clearLinks();
+        return;
+      }
+
+      const origin = linkStage.getBoundingClientRect();
+      linksSvg.setAttribute("viewBox", `0 0 ${origin.width} ${origin.height}`);
+      linksSvg.innerHTML = "";
+
+      const indexes = contiguousScaleIndexes(root);
+      const chordEls = [...acordes.querySelectorAll(".chord")];
+
+      indexes.forEach((noteIndex, i) => {
+        const noteEl = flatNotes[noteIndex];
+        const chordEl = chordEls[i];
+        if (!noteEl || !chordEl) return;
+
+        const from = centerBottom(noteEl, origin);
+        const to = centerTop(chordEl, origin);
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", bezierPath(from, to));
+        path.setAttribute("class", QUALITIES[i].kind);
+        linksSvg.appendChild(path);
+      });
+
+      linksSvg.classList.add("visible");
+    }
+
+    function cancelScrollAnimation() {
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = null;
+      }
+      scrollingProgrammatically = false;
+    }
+
+    function scrollScaleIntoView(root) {
+      cancelScrollAnimation();
+
+      const start = notesTrack.scrollLeft;
+      const target = targetScrollForScale(root);
+      const delta = target - start;
+
+      if (Math.abs(delta) < 1) {
+        notesTrack.scrollLeft = target;
+        drawLinks(root);
+        return;
+      }
+
+      scrollingProgrammatically = true;
+      const t0 = performance.now();
+
+      function frame(now) {
+        const t = Math.min(1, (now - t0) / SCROLL_MS);
+        notesTrack.scrollLeft = start + delta * easeInOutCubic(t);
+        drawLinks(root);
+
+        if (t < 1) {
+          scrollRaf = requestAnimationFrame(frame);
+        } else {
+          scrollingProgrammatically = false;
+          scrollRaf = null;
+          drawLinks(root);
+        }
+      }
+
+      scrollRaf = requestAnimationFrame(frame);
+    }
+
+    function renderField(root) {
+      const chords = harmonicField(root);
+      acordes.innerHTML = "";
+
+      chords.forEach((chord) => {
+        const card = document.createElement("div");
+        card.className = `chord ${chord.kind}`;
+        card.dataset.note = chord.note;
+        card.innerHTML = `
+          <span class="chord-name">${chord.name}</span>
+          <span class="chord-quality">${chord.label}</span>
+        `;
+        acordes.appendChild(card);
+      });
+
+      resumo.textContent = chords.map((c) => c.name).join("  ·  ");
+      campo.classList.add("visible");
+      requestAnimationFrame(() => scrollScaleIntoView(root));
+    }
+
+    function hideField() {
+      cancelScrollAnimation();
+      campo.classList.remove("visible");
+      acordes.innerHTML = "";
+      resumo.textContent = "";
+      clearLinks();
+    }
+
+    tomSelect.addEventListener("change", () => {
+      const root = tomSelect.value;
+      if (!root) {
+        clearHighlights();
+        hideField();
+        return;
+      }
+      highlightNotes(root);
+      renderField(root);
+    });
+
+    window.addEventListener("resize", () => {
+      const root = tomSelect.value;
+      if (!root) return;
+      cancelScrollAnimation();
+      notesTrack.scrollLeft = targetScrollForScale(root);
+      drawLinks(root);
+    });
+
+    notesTrack.addEventListener("scroll", () => {
+      if (scrollingProgrammatically) return;
+      const root = tomSelect.value;
+      if (root) drawLinks(root);
+    });
+
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => {
+        const root = tomSelect.value;
+        if (!root || scrollingProgrammatically) return;
+        drawLinks(root);
+      }).observe(linkStage);
+    }
+
+    buildSelect();
+    buildOctave(oitava1);
+    buildOctave(oitava2);
+    refreshFlatNotes();
+  </script>
+</body>
+</html>
