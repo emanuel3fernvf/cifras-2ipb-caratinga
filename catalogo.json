@@ -1,6 +1,17 @@
 {
   "folders": [
     {
+      "name": "Prompts",
+      "directory": "prompts",
+      "index": "prompts/index.html",
+      "songs": [
+        {
+          "title": "prompt 1 — ---",
+          "path": "prompts/prompt 1 - ---.html"
+        }
+      ]
+    },
+    {
       "name": "Pergunte Aos Animais - Musical",
       "directory": "pergunte-aos-animais-musical",
       "index": "pergunte-aos-animais-musical/index.html",
@@ -36,6 +47,17 @@
         {
           "title": "8 - Cada Parte Dessa História — IPALPHA KIDS",
           "path": "pergunte-aos-animais-musical/8 - Cada Parte Dessa História - IPALPHA KIDS.html"
+        }
+      ]
+    },
+    {
+      "name": "Originais",
+      "directory": "originais",
+      "index": "originais/index.html",
+      "songs": [
+        {
+          "title": "1 - Tenho um nome — IPALPHA KIDS",
+          "path": "originais/1 - Tenho um nome - IPALPHA KIDS.html"
         }
       ]
     },
@@ -165,6 +187,12 @@
           "path": "culto-20-11-2026/6 - --.html"
         }
       ]
+    },
+    {
+      "name": "Campo Harmônico",
+      "directory": "campo-harmonico",
+      "index": "campo-harmonico/index.html",
+      "songs": []
     },
     {
       "name": "Evento",
