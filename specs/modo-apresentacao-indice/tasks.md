@@ -1,14 +1,12 @@
 # Plano de implementação — modo de apresentação no índice
 
-**Não executar até ordem explícita do usuário.**
-
 ## 1. Casca e preferências
 
 - [x] Criar módulo compartilhado (ex.: `assets/presentation-mode.js`) e CSS.
 - [x] Carregar o módulo nos índices via `assets/index.js`.
 - [x] Botão **Modo de apresentação** à direita do Holyrics (antes do Pad).
 - [x] Persistir on/off; aplicar tema do índice + ocultar `.capo-btn`.
-- [x] Linha **fundo** / **rolagem** / **slide** abaixo de `.index-actions` só com modo on.
+- [x] Linha **fundo** / **limpar** / **Pesquisar** / **rolagem** / **slide** abaixo de `.index-actions` só com modo on.
 
 ## 2. Parse e filtros
 
@@ -20,7 +18,7 @@
 ## 3. Modal comum
 
 - [x] Fullscreen best-effort + fallback viewport.
-- [x] Botão ESC + tecla Esc.
+- [x] Botão visual ESC preserva fullscreen; tecla Esc permite sair dele.
 - [x] Tipografia branca com contorno preto por glifo.
 - [x] Clique metade esquerda/direita; setas; buffer 2 dígitos + Enter.
 - [x] Controles +/− com autoajuste para caber.
@@ -48,3 +46,15 @@
 - [x] Persistência entre dois índices diferentes.
 - [x] Bump de cache `?v=` em `assets/index.js`.
 - [x] Não alterar páginas de cifra individuais.
+
+## 8. Refinamentos
+
+- [x] Botão visual ESC fecha somente o modal; tecla Esc permite sair do fullscreen.
+- [x] Controles de fonte em menu, botão **Tela vazia** e painel opaco de pesquisa.
+- [x] Botão **Pesquisar** nos controles do índice abre a apresentação vazia com
+  pesquisa aberta.
+- [x] Pesquisa no catálogo por título/conteúdo, ignorando caixa e acentos.
+- [x] Selecionar resultado atualiza a apresentação no mesmo modal e trata erros.
+- [x] Checkbox de limpeza separado, marcado por padrão; revisão e correções por
+  música; confirmar abre a letra e cancelar preserva o estado atual.
+- [x] Testes de normalização e filtros da pesquisa.

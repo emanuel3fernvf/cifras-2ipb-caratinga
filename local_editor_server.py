@@ -434,6 +434,7 @@ class EditorService:
         actions: dict[str, Callable[[Path, dict[str, object]], Any]] = {
             "create_event": event_manager.create_event,
             "create_song": event_manager.create_song,
+            "import_song": event_manager.import_song,
             "update_event": event_manager.update_event,
             "update_song": event_manager.update_song,
             "add_capo": event_manager.add_capo,
@@ -757,8 +758,11 @@ class EditorAPI:
             CAPOS_ENDPOINT: "add_capo",
         }
         if parsed.path in operations:
+            operation = operations[parsed.path]
+            if parsed.path == SONGS_ENDPOINT and isinstance(payload, dict) and "source" in payload:
+                operation = "import_song"
             try:
-                result = self.service.manage(operations[parsed.path], payload)
+                result = self.service.manage(operation, payload)
             except EditorError as error:
                 return _error_response(error)
             return ApiResponse(201, {"ok": True, **result})

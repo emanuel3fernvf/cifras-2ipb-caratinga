@@ -6,20 +6,19 @@ Implementação compartilhada em `assets/`, carregada nos índices via
 `assets/index.js` (após a variante / Pad), para cobrir todos os eventos sem
 duplicar lógica por pasta.
 
-Candidatos naturais:
+Componentes:
 
-- `assets/presentation-mode.js` (novo) — estado, UI do índice, modal, navegação.
-- CSS em `assets/index.css` (e/ou folha dedicada) — aparência do modo ativo e
-  do modal.
-- Ajustes pontuais em `pad.js` se a ordem Holyrics → Apresentação → Pad exigir
-  âncora explícita.
+- `assets/presentation-mode.js` — estado, UI do índice, modal, navegação e
+  pesquisa no catálogo.
+- `assets/presentation-mode.css` — aparência do modo ativo, modal e painel de
+  pesquisa.
 
 ## Fluxo
 
 ```text
 Índice carrega
   -> ler preferências (modo on/off, slide|rolagem, fundo, tamanho)
-  -> se modo on: aplicar tema do índice, ocultar .capo-btn, mostrar linha fundo/slide/rolagem
+  -> se modo on: aplicar tema do índice, ocultar .capo-btn, mostrar controles do índice
   -> clique em link de música
        | modo off -> navegação normal
        | modo on  -> preventDefault
@@ -29,6 +28,20 @@ Candidatos naturais:
             -> senão: abrir modal, requestFullscreen (best effort)
             -> render slide ou rolagem
 ```
+
+O botão **Pesquisar** dos controles do índice abre uma apresentação vazia com
+o painel de pesquisa aberto. No modal, inicialmente só o menu fica visível;
+abri-lo revela o painel e, à esquerda, **Tela vazia** e os controles de fonte.
+Selecionar um resultado busca a cifra e substitui o conteúdo sem fechar o modal.
+**Tela vazia** remove o texto projetado sem fechar a apresentação.
+
+O catálogo é carregado de `catalogo.json`. A busca por conteúdo lê os `<pre>`
+das cifras com concorrência limitada e mantém os textos em memória durante a
+sessão. Resultados e filtros são atualizados sem navegar para os arquivos.
+O checkbox de limpeza fica numa linha separada e inicia marcado. Ao selecionar
+uma música, a revisão recebe apenas o texto dessa cifra; as correções são
+persistidas por caminho da música e só são aplicadas a ela. Confirmar abre a
+letra no modal existente; cancelar preserva a apresentação e a busca atuais.
 
 ## Parse da letra
 
@@ -55,10 +68,24 @@ Candidatos naturais:
 
 ## Fullscreen e fundo
 
-- `element.requestFullscreen()` no container do modal no gesto do clique.
+- `document.documentElement.requestFullscreen()` como melhor esforço.
 - Falha: manter `position: fixed; inset: 0; z-index` alto.
+- Tecla Esc fecha o modal e permite a saída do fullscreen nativo. O botão
+  visual **ESC** oculta apenas o modal, mantendo o documento em fullscreen.
 - Fundo: `localStorage` (ou IndexedDB se necessário) com data URL / blob key;
   ao falhar quota → preto sólido e, se possível, avisar discretamente.
+
+## Pesquisa
+
+- Normalizar consulta, título e conteúdo com lowercase e remoção de diacríticos.
+- **Por título** inicia marcado; **Por conteúdo**, desmarcado. A interface
+  impede que ambos fiquem desmarcados.
+- A busca de conteúdo carrega todas as cifras do catálogo com até oito
+  requisições simultâneas; arquivos indisponíveis são contabilizados e
+  reportados no painel.
+- Ao selecionar um resultado, o painel fecha e a cifra renderiza no mesmo
+  modal. Se o carregamento falhar, a letra atual permanece e o painel informa
+  o erro.
 
 ## Texto
 

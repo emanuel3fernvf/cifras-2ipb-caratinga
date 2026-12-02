@@ -12,6 +12,22 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "catalogo.json"
 IGNORED_DIRECTORIES = {"_referencia_evento", "_lixeira"}
+FOLDER_METADATA_FILENAME = ".folder.json"
+FOLDER_TYPES = {"songs", "general"}
+
+
+def read_folder_type(directory: Path) -> str:
+    metadata_path = directory / FOLDER_METADATA_FILENAME
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "songs"
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Não foi possível ler os metadados de {directory.name}.") from exc
+    folder_type = metadata.get("type") if isinstance(metadata, dict) else None
+    if not isinstance(folder_type, str) or folder_type not in FOLDER_TYPES:
+        raise ValueError(f"O tipo da pasta {directory.name} é inválido.")
+    return folder_type
 
 
 class IndexParser(HTMLParser):
@@ -58,7 +74,10 @@ class IndexParser(HTMLParser):
 def build_catalog(root: Path = ROOT) -> dict[str, object]:
     folders: list[dict[str, object]] = []
     indexes = sorted(
-        (path for path in root.glob("*/index.html") if path.parent.name not in IGNORED_DIRECTORIES),
+        (
+            path for path in root.glob("*/index.html")
+            if path.parent.name not in IGNORED_DIRECTORIES and read_folder_type(path.parent) == "songs"
+        ),
         key=lambda path: path.parent.name.casefold(), reverse=True
     )
     for index in indexes:

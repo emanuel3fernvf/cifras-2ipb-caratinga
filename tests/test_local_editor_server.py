@@ -288,6 +288,37 @@ class EditorApiTests(unittest.TestCase):
         self.assertEqual(response, server.ApiResponse(200, {"ok": True}))
         self.assertIsNone(self.api.get("/pasta/C%C3%A2ntico.html"))
 
+    def test_songs_post_imports_a_catalog_file_into_the_requested_folder(self) -> None:
+        source_folder = self.root / "origem"
+        target_folder = self.root / "destino"
+        template_source = Path(__file__).resolve().parents[1] / "_referencia_evento" / "cifra.html.template"
+        template_folder = self.root / "_referencia_evento"
+        source_folder.mkdir()
+        target_folder.mkdir()
+        template_folder.mkdir()
+        (template_folder / "cifra.html.template").write_text(
+            template_source.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        source = source_folder / "Cântico.html"
+        source.write_text("<html><head><title>Cântico</title></head><body><pre>Em C</pre></body></html>", encoding="utf-8")
+        (source_folder / "index.html").write_text("<html><body></body></html>", encoding="utf-8")
+        (target_folder / "index.html").write_text("<html><body></body></html>", encoding="utf-8")
+        (self.root / "catalogo.json").write_text(
+            json.dumps({"folders": [{"songs": [{"path": "origem/Cântico.html"}]}]}),
+            encoding="utf-8",
+        )
+
+        response = self.api.post(server.SONGS_ENDPOINT, {
+            "folder": "destino", "source": "origem/Cântico.html",
+        })
+
+        self.assertEqual(response.status, 201)
+        imported = (target_folder / source.name).read_text(encoding="utf-8")
+        self.assertIn("<pre>Em C</pre>", imported)
+        self.assertIn('class="back-to-index-btn" href="index.html"', imported)
+        self.assertNotRegex(imported, r"<p(?:\s|>)")
+        self.assertIn("Cântico", (target_folder / "index.html").read_text(encoding="utf-8"))
+
     def test_document_and_save_contract(self) -> None:
         target = server.DOCUMENT_ENDPOINT + "?" + urlencode(
             {"path": self.relative_path}

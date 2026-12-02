@@ -175,5 +175,6 @@ def test_presentation_mode_wires_clean_flow_and_storage_key():
     assert "catalog-presentation-clean-tokens:" in source
     assert "Limpar traços e underlines" in source
     assert "insertCleanControl" in source
-    assert "applyPresentationCleanTokensToRaw(raw, loadCleanTokenCorrections())" in source
-    assert "saveCleanTokenCorrections(corrections)" in source
+    assert "setPresentationSong(raw, title, corrections || loadCleanTokenCorrections())" in source
+    assert "applyPresentationCleanTokensToRaw(raw, corrections)" in source
+    assert "saveCleanTokenCorrections(corrections, reviewState.storageKey)" in source

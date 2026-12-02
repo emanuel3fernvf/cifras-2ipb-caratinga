@@ -2,10 +2,7 @@
 
 ## Estado
 
-**Fechada e pronta para implementação sob ordem explícita do usuário.**
-
-Escopo, comportamento e critérios de aceite foram confirmados.
-**Não implementar até o usuário pedir explicitamente.**
+**Implementada e refinada conforme decisões do usuário.**
 
 ## Contexto
 
@@ -14,8 +11,9 @@ Nos índices de evento, a área `.index-actions` contém o botão Holyrics
 aparecem como links em `#content` (`.managed-song-row`, `.song-link-row`,
 links legados, etc.).
 
-Hoje, clicar numa música navega para a página da cifra. Não existe modo de
-apresentação, fullscreen nem modal de slides no índice.
+Com o modo desligado, clicar numa música navega para a página da cifra. Com o
+modo ligado, o índice abre a apresentação e permite trocar de música sem sair
+do modal.
 
 ## Decisões confirmadas
 
@@ -29,13 +27,14 @@ apresentação, fullscreen nem modal de slides no índice.
 - Tamanho do texto: controles **+/−** na apresentação; se ainda assim a estrofe
   não couber, **autoajustar** para caber sem cortar.
 - Se fullscreen nativo falhar: modal em 100% da viewport + ESC basta.
+- A tecla Esc pode encerrar o fullscreen nativo; o botão visual ESC fecha
+  somente o modal e mantém a janela em tela cheia.
 - Nos extremos, setas **param** (não ciclam).
 - Sem estrofe apresentável: abrir modal com **mensagem** adequada.
 - **Título** da música entra como **estrofe/slide normal** (não é omitido).
 - Ordem em `.index-actions`: Holyrics → **Modo de apresentação** → Pad.
 - Estilo visual do índice com modo ativo: escolha do agente, desde que seja
   claramente distinto do modo normal.
-- Implementação só após ordem explícita do usuário.
 
 ## Objetivo
 
@@ -83,8 +82,9 @@ local ou CRUD além do necessário para botão/controles/ocultar Capo.
 
 1. Ocupa a tela inteira; tenta fullscreen do navegador; se falhar, permanece
    em 100% da viewport da página.
-2. **Esc** e botão **ESC** (canto superior esquerdo) fecham a apresentação e
-   saem do fullscreen quando aplicável.
+2. A tecla **Esc** fecha a apresentação e pode sair do fullscreen nativo. O
+   botão visual **ESC** (canto superior esquerdo) fecha apenas o modal e mantém
+   o fullscreen ativo.
 3. Letra em **branco** com contorno **preto em cada glifo**.
 4. Quebra de palavras para não ultrapassar bordas; conteúdo exibido sem corte
    nas beiradas (com autoajuste se necessário — RF-11).
@@ -104,12 +104,14 @@ local ou CRUD além do necessário para botão/controles/ocultar Capo.
 
 ### RF-06 — Controles sob `.index-actions`
 
-1. Só com modo ativo, abaixo de `.index-actions`: linha com **fundo**,
-   **rolagem** e **slide**.
+1. Só com modo ativo, abaixo de `.index-actions`: linha de controles com
+   **fundo**, **limpar**, **Pesquisar**, **rolagem** e **slide**.
 2. **fundo**: seletor de imagem para o fundo do modal; persiste até outra
    seleção; falha de armazenamento → fundo preto.
 3. **rolagem** / **slide**: mutuamente exclusivos; escolha persistida.
 4. Com modo desligado, essa linha não aparece.
+5. A linha inclui **Pesquisar**; ao clicar, abre a apresentação vazia e a
+   pesquisa do catálogo já fica aberta.
 
 ### RF-07 — Modo slide
 
@@ -144,17 +146,38 @@ clara (ex.: “Sem letra apresentável”), sem falhar silenciosamente.
 
 ### RF-11 — Tamanho do texto na apresentação
 
-1. Controles **+** e **−** visíveis na apresentação.
+1. Inicialmente, há apenas um controle de menu no topo. Ao abri-lo, aparecem
+   abaixo o painel de pesquisa e, à esquerda do controle, **Tela vazia** e os
+   controles **+** e **−**.
 2. Preferência de tamanho pode seguir o padrão do projeto (persistir no
    navegador) se a implementação compartilhada já o fizer; caso contrário,
    ao menos na sessão da apresentação.
 3. Se a estrofe atual (modo slide) ou o bloco alvo não couber na viewport com
    o tamanho escolhido, autoajustar para baixo até caber sem corte.
+4. **Tela vazia** remove o texto projetado sem fechar a apresentação.
 
-### RF-12 — Carregamento
+### RF-12 — Pesquisa no catálogo
 
-Conteúdo obtido da cifra do link clicado, sem navegar para a página da cifra.
-Detalhe técnico no `design.md`.
+1. O menu abre um painel escuro e opaco, no mesmo estilo da apresentação,
+   abaixo do controle, com campo de pesquisa e resultados do catálogo; a busca
+   atualiza enquanto se digita.
+2. Os filtros independentes são **Por título** (marcado por padrão) e
+   **Por conteúdo** (desmarcado por padrão); pelo menos um deve permanecer ativo.
+3. Em uma linha separada, **Ao abrir fazer limpeza de traços e underlines**
+   começa marcado. Com a opção ativa, selecionar uma música abre a revisão de
+   limpeza daquela música; ao salvar, as escolhas são guardadas só para ela e
+   a apresentação abre em seguida. Cancelar mantém a apresentação e a pesquisa
+   como estavam.
+4. A pesquisa ignora caixa e acentos. **Por conteúdo** pesquisa o texto da cifra
+   de cada música no catálogo.
+5. Selecionar um resultado busca o arquivo da música, atualiza a apresentação
+   sem navegar para outra página e fecha o painel. Em caso de erro, mantém a
+   apresentação atual e informa o problema.
+
+### RF-13 — Carregamento
+
+Conteúdo obtido da cifra do link clicado ou do resultado selecionado na pesquisa,
+sem navegar para a página da cifra. Detalhe técnico no `design.md`.
 
 ---
 
@@ -173,11 +196,15 @@ Detalhe técnico no `design.md`.
   suave; clique na estrofe seleciona/centraliza.
 - Digitar até 2 dígitos + Enter vai ao slide N (1-based) ou ao último se N >
   total.
-- +/− na apresentação; autoajuste se não couber.
+- +/− na apresentação; autoajuste se não couber; **Tela vazia** limpa o texto.
+- Pesquisa por título e conteúdo, sem diferenciar caixa/acentos; seleção abre
+  a música na mesma apresentação.
+- Limpeza opcional por música, habilitada por padrão; salvar abre a música e
+  cancelar mantém o estado atual.
 - Fundo escolhido persiste até nova escolha; falha → preto.
 - Sem letra: mensagem no modal.
-- Esc / botão ESC fecha.
-- **Nada implementado até ordem explícita.**
+- Esc do teclado e botão visual ESC seguem comportamentos distintos definidos
+  em RF-04.
 
 ## Fora de escopo
 

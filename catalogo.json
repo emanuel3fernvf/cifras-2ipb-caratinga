@@ -1,17 +1,6 @@
 {
   "folders": [
     {
-      "name": "Prompts",
-      "directory": "prompts",
-      "index": "prompts/index.html",
-      "songs": [
-        {
-          "title": "prompt 1 — ---",
-          "path": "prompts/prompt 1 - ---.html"
-        }
-      ]
-    },
-    {
       "name": "Pergunte Aos Animais - Musical",
       "directory": "pergunte-aos-animais-musical",
       "index": "pergunte-aos-animais-musical/index.html",
@@ -193,6 +182,37 @@
       "directory": "campo-harmonico",
       "index": "campo-harmonico/index.html",
       "songs": []
+    },
+    {
+      "name": "Evento",
+      "directory": "2026_12_06",
+      "index": "2026_12_06/index.html",
+      "songs": [
+        {
+          "title": "Tua Graça Me Basta — Davi Sacer",
+          "path": "2026_12_06/Tua Graça Me Basta - Davi Sacer.html"
+        },
+        {
+          "title": "Teu Povo — IPALPHA",
+          "path": "2026_12_06/Teu Povo - IPALPHA.html"
+        },
+        {
+          "title": "Um Novo Dia — Get Worship (part. Melk Villar e Vinicius Cruz)",
+          "path": "2026_12_06/Um Novo Dia - Get Worship.html"
+        },
+        {
+          "title": "A Ele a Glória / Porque Ele Vive — Gabriela Rocha",
+          "path": "2026_12_06/A Ele a Glória + Porque Ele Vive - Gabriela Rocha.html"
+        },
+        {
+          "title": "Sobre as Águas — Davi Sacer",
+          "path": "2026_12_06/Sobre as Águas - Davi Sacer.html"
+        },
+        {
+          "title": "Filho do Deus Vivo — Nívea Soares",
+          "path": "2026_12_06/Filho do Deus Vivo - Nívea Soares.html"
+        }
+      ]
     },
     {
       "name": "Evento",

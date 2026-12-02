@@ -75,6 +75,67 @@ def _read_page_metadata(path: Path) -> _MetadataParser:
     return parser
 
 
+class _SongContentParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.pre_count = 0
+        self.closed_pre_count = 0
+        self.in_pre = False
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        del attrs
+        if tag == "pre":
+            self.pre_count += 1
+            self.in_pre = self.pre_count == 1
+        elif tag == "br" and self.in_pre:
+            self.parts.append("\n")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        del attrs
+        if tag == "br" and self.in_pre:
+            self.parts.append("\n")
+        elif tag == "pre":
+            self.pre_count += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "pre" and self.in_pre:
+            self.closed_pre_count += 1
+            self.in_pre = False
+
+    def handle_data(self, data: str) -> None:
+        if self.in_pre:
+            self.parts.append(data)
+
+
+def _imported_song_document(root: Path, source: str, title: str, artist: str) -> str:
+    parser = _SongContentParser()
+    try:
+        parser.feed(source)
+        parser.close()
+    except (AssertionError, ValueError) as exc:
+        raise ManagerError(422, "invalid_song_content", "Não foi possível ler o conteúdo da cifra.") from exc
+    if parser.pre_count != 1 or parser.closed_pre_count != 1 or parser.in_pre:
+        raise ManagerError(422, "invalid_song_content", "A página precisa conter exatamente um bloco <pre> completo.")
+    content = "".join(parser.parts)
+    if not content.strip():
+        raise ManagerError(422, "invalid_song_content", "O bloco <pre> da página está vazio.")
+
+    try:
+        document = (root / "_referencia_evento" / "cifra.html.template").read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise ManagerError(500, "song_template_unavailable", "Não foi possível carregar o modelo de cifra.") from exc
+    document = document.replace("{{SONG_TITLE}}", html.escape(title)).replace("{{SONG_ARTIST}}", html.escape(artist))
+    pre_pattern = re.compile(r"(<pre\b[^>]*>).*?(</pre>)", re.I | re.S)
+    if len(pre_pattern.findall(document)) != 1:
+        raise ManagerError(500, "invalid_song_template", "O modelo de cifra precisa conter exatamente um bloco <pre>.")
+    return pre_pattern.sub(
+        lambda match: match.group(1) + html.escape(content, quote=False) + match.group(2),
+        document,
+        count=1,
+    )
+
+
 def _youtube_video_id(value: str) -> str | None:
     if not value: return None
     try: parsed = urlsplit(value.strip())
@@ -155,26 +216,51 @@ def update_catalog(root: Path) -> None:
     _atomic_text(root / "catalogo.json", content)
 
 
+def _folder_type(directory: Path) -> str:
+    from gerar_catalogo import read_folder_type
+    try:
+        return read_folder_type(directory)
+    except ValueError as exc:
+        raise ManagerError(500, "invalid_folder_type", str(exc)) from exc
+
+
+def _validated_folder_type(value: object) -> str:
+    if not isinstance(value, str) or value not in {"songs", "general"}:
+        raise ManagerError(422, "invalid_folder_type", "Escolha um tipo de pasta válido.")
+    return value
+
+
+def _set_folder_type(directory: Path, folder_type: str) -> None:
+    metadata = directory / ".folder.json"
+    if folder_type == "songs":
+        metadata.unlink(missing_ok=True)
+    else:
+        _atomic_text(metadata, json.dumps({"type": folder_type}, ensure_ascii=False, indent=2) + "\n")
+
+
 def list_events(root: Path) -> list[dict[str, object]]:
     events: list[dict[str, object]] = []
     for index in root.glob("*/index.html"):
         if index.parent.name in HIDDEN_FOLDERS: continue
+        folder_type = _folder_type(index.parent)
         event_metadata = _read_page_metadata(index)
         heading = event_metadata.heading or event_metadata.title
         source = index.read_text(encoding="utf-8")
         songs = []
-        for page in sorted(index.parent.glob("*.html"), key=lambda p: p.name.casefold()):
+        pages = index.parent.glob("*.html") if folder_type == "songs" else ()
+        for page in sorted(pages, key=lambda p: p.name.casefold()):
             if page.name == "index.html": continue
             metadata = _read_page_metadata(page)
             title, artist = metadata.title or page.stem, metadata.artist
             encoded = quote(page.name)
             frets = sorted({int(n) for n in re.findall(re.escape(encoded) + r"\?tr=-(\d+)", source) if 1 <= int(n) <= 11})
             songs.append({"title": title, "artist": artist, "youtube": metadata.youtube, "path": f"{index.parent.name}/{page.name}", "filename": page.name, "capos": frets})
-        events.append({"name": index.parent.name, "title": heading or index.parent.name, "subtitle": event_metadata.subtitle, "path": f"{index.parent.name}/index.html", "songs": songs})
+        events.append({"name": index.parent.name, "title": heading or index.parent.name, "subtitle": event_metadata.subtitle, "path": f"{index.parent.name}/index.html", "type": folder_type, "songs": songs})
     return sorted(events, key=lambda item: str(item["name"]).casefold(), reverse=True)
 
 
 def create_event(root: Path, payload: dict[str, object]) -> dict[str, object]:
+    folder_type = _validated_folder_type(payload.get("type", "songs"))
     mode = payload.get("mode")
     if mode == "name":
         title = _safe_text(payload.get("name"), "nome", 30); folder = slugify(title)
@@ -196,7 +282,9 @@ def create_event(root: Path, payload: dict[str, object]) -> dict[str, object]:
             source = (reference / name).read_text(encoding="utf-8").replace("{{EVENT_TITLE}}", html.escape(title)).replace("{{EVENT_SUBTITLE}}", html.escape(subtitle))
             (temporary / name).write_text(source, encoding="utf-8")
         os.replace(temporary, target)
-        try: update_catalog(root)
+        try:
+            _set_folder_type(target, folder_type)
+            update_catalog(root)
         except Exception:
             shutil.rmtree(target); raise
     except ManagerError: raise
@@ -248,6 +336,100 @@ def create_song(root: Path, payload: dict[str, object]) -> dict[str, object]:
             target.unlink(missing_ok=True); _atomic_text(index, original_index); raise
     except ManagerError: raise
     except Exception as exc: raise ManagerError(500, "create_failed", "Não foi possível criar a cifra.") from exc
+    return {"path": f"{event.name}/{filename}", "filename": filename}
+
+
+def import_song(root: Path, payload: dict[str, object]) -> dict[str, object]:
+    event = _safe_folder(root, payload.get("folder"))
+    if _folder_type(event) != "songs":
+        raise ManagerError(422, "invalid_folder_type", "Arquivos de cifras só podem ser importados para uma pasta de cifras.")
+
+    source_value = payload.get("source")
+    if not isinstance(source_value, str) or "\\" in source_value:
+        raise ManagerError(403, "path_forbidden", "A cifra informada não é permitida.")
+    parts = source_value.split("/")
+    if len(parts) != 2 or not parts[0] or not parts[1] or parts[1] == "index.html" or not parts[1].lower().endswith(".html"):
+        raise ManagerError(403, "path_forbidden", "A cifra informada não é permitida.")
+
+    source_folder = _safe_folder(root, parts[0])
+    if _folder_type(source_folder) != "songs":
+        raise ManagerError(403, "path_forbidden", "A cifra informada não é permitida.")
+    source = root / parts[0] / parts[1]
+    try:
+        resolved_source = source.resolve(strict=True)
+        resolved_source.relative_to(root.resolve(strict=True))
+    except FileNotFoundError as exc:
+        raise ManagerError(404, "song_not_found", "A cifra não foi encontrada.") from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise ManagerError(403, "path_forbidden", "A cifra informada não é permitida.") from exc
+    if resolved_source.parent != source_folder.resolve():
+        raise ManagerError(403, "path_forbidden", "A cifra informada não é permitida.")
+
+    try:
+        catalog = json.loads((root / "catalogo.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ManagerError(500, "catalog_unavailable", "Não foi possível validar a cifra no catálogo.") from exc
+    if not isinstance(catalog, dict) or not isinstance(catalog.get("folders"), list):
+        raise ManagerError(500, "catalog_unavailable", "Não foi possível validar a cifra no catálogo.")
+    is_catalog_song = any(
+        isinstance(folder, dict)
+        and isinstance(folder.get("songs"), list)
+        and any(isinstance(song, dict) and song.get("path") == source_value for song in folder["songs"])
+        for folder in catalog["folders"]
+    )
+    if not is_catalog_song:
+        raise ManagerError(404, "song_not_found", "A cifra não foi encontrada no catálogo.")
+
+    filename = resolved_source.name
+    target = event / filename
+    if target.exists():
+        raise ManagerError(409, "song_exists", "Essa cifra já existe no evento.")
+
+    metadata = _read_page_metadata(resolved_source)
+    title = metadata.title or resolved_source.stem
+    label = f"{title} — {metadata.artist}" if metadata.artist else title
+    try:
+        source_document = resolved_source.read_text(encoding="utf-8")
+    except UnicodeError as exc:
+        raise ManagerError(422, "invalid_song_content", "A página da cifra não está em um formato de texto válido.") from exc
+    except OSError as exc:
+        raise ManagerError(500, "song_read_failed", "Não foi possível ler a cifra selecionada.") from exc
+    imported_document = _imported_song_document(root, source_document, title, metadata.artist)
+    index = event / "index.html"
+    original_index = index.read_text(encoding="utf-8")
+    marker = "<!-- MANAGED_SONGS -->"
+    index_source = original_index
+    if marker not in index_source:
+        closing = index_source.lower().rfind("</body>")
+        if closing < 0:
+            raise ManagerError(422, "invalid_index", "O índice não possui uma área segura para novas cifras.")
+        index_source = index_source[:closing] + '\n<div id="managed-songs">' + marker + '</div>\n' + index_source[closing:]
+    new_index = index_source.replace(marker, _managed_link(filename, label) + marker, 1)
+
+    fd, temporary = tempfile.mkstemp(prefix=".import-song-", suffix=".tmp", dir=event)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+            stream.write(imported_document)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+        try:
+            _atomic_text(index, new_index)
+            update_catalog(root)
+        except Exception:
+            target.unlink(missing_ok=True)
+            _atomic_text(index, original_index)
+            raise
+    except ManagerError:
+        raise
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        raise ManagerError(500, "import_failed", "Não foi possível importar a cifra.") from exc
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
     return {"path": f"{event.name}/{filename}", "filename": filename}
 
 
@@ -307,6 +489,8 @@ def update_song(root: Path, payload: dict[str, object]) -> dict[str, object]:
 def update_event(root: Path, payload: dict[str, object]) -> dict[str, object]:
     event = _safe_folder(root, payload.get("folder")); title = _safe_text(payload.get("title"), "título", 100)
     subtitle = _safe_text(payload.get("subtitle"), "subtítulo", 100); new_folder = _safe_text(payload.get("newFolder"), "pasta", 100)
+    folder_type = _validated_folder_type(payload["type"]) if "type" in payload else _folder_type(event)
+    original_type = _folder_type(event)
     if not re.fullmatch(r"[a-z0-9]+(?:[a-z0-9_-]*[a-z0-9])?", new_folder) or new_folder in HIDDEN_FOLDERS:
         raise ManagerError(422, "invalid_name", "A pasta deve usar apenas letras minúsculas, números, hífens e underlines.")
     target = root / new_folder
@@ -321,10 +505,12 @@ def update_event(root: Path, payload: dict[str, object]) -> dict[str, object]:
     try:
         _atomic_text(index, updated)
         if renamed: os.replace(event, target)
+        _set_folder_type(target, folder_type)
         update_catalog(root)
     except Exception as exc:
         try:
             if renamed and target.exists(): os.replace(target, event)
+            _set_folder_type(event, original_type)
             _atomic_text(event / "index.html", original); update_catalog(root)
         except Exception: pass
         if isinstance(exc, ManagerError): raise

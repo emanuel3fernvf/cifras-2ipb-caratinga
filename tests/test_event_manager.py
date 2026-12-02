@@ -85,6 +85,47 @@ class EventManagerTests(unittest.TestCase):
         with self.assertRaises(event_manager.ManagerError):
             event_manager.create_event(self.root, {"mode": "name", "name": "x" * 31})
 
+    def test_general_folder_is_hidden_from_catalog_and_can_be_reclassified(self) -> None:
+        event = event_manager.create_event(self.root, {
+            "mode": "name", "name": "Material Geral", "type": "general",
+        })
+        folder = self.root / event["name"]
+        (folder / "letra.html").write_text("<pre>Texto que não é cifra</pre>", encoding="utf-8")
+
+        listed = event_manager.list_events(self.root)[0]
+        self.assertEqual(listed["type"], "general")
+        self.assertEqual(listed["songs"], [])
+        self.assertTrue((folder / ".folder.json").is_file())
+        self.assertEqual(json.loads((self.root / "catalogo.json").read_text(encoding="utf-8"))["folders"], [])
+
+        updated = event_manager.update_event(self.root, {
+            "folder": event["name"], "title": "Material Geral", "subtitle": "Material",
+            "newFolder": "material-geral", "type": "songs",
+        })
+        self.assertFalse((self.root / updated["name"] / ".folder.json").exists())
+        self.assertEqual(
+            [item["directory"] for item in json.loads((self.root / "catalogo.json").read_text(encoding="utf-8"))["folders"]],
+            ["material-geral"],
+        )
+
+    def test_general_folder_type_moves_when_renaming_and_rejects_unknown_type(self) -> None:
+        event = event_manager.create_event(self.root, {
+            "mode": "name", "name": "Material", "type": "general",
+        })
+        updated = event_manager.update_event(self.root, {
+            "folder": event["name"], "title": "Material", "subtitle": "Material",
+            "newFolder": "material-renomeado", "type": "general",
+        })
+        self.assertEqual(
+            json.loads((self.root / updated["name"] / ".folder.json").read_text(encoding="utf-8")),
+            {"type": "general"},
+        )
+        self.assertEqual(event_manager.list_events(self.root)[0]["type"], "general")
+        with self.assertRaises(event_manager.ManagerError):
+            event_manager.create_event(self.root, {
+                "mode": "name", "name": "Tipo Inválido", "type": "unknown",
+            })
+
     def test_song_capos_and_trash_flow(self) -> None:
         event = event_manager.create_event(self.root, {"mode": "name", "name": "Evento Teste"})
         song = event_manager.create_song(self.root, {"folder": event["name"], "title": "Canção Ágil", "artist": "Artista"})
@@ -137,6 +178,74 @@ class EventManagerTests(unittest.TestCase):
             "artist": "Novo Artista", "youtube": "",
         })
         self.assertNotIn("sticky-top", page.read_text(encoding="utf-8"))
+
+    def test_import_song_from_catalog_adds_clean_file_to_event(self) -> None:
+        source_event = event_manager.create_event(self.root, {"mode": "name", "name": "Origem"})
+        target_event = event_manager.create_event(self.root, {"mode": "name", "name": "Destino"})
+        source_song = event_manager.create_song(self.root, {
+            "folder": source_event["name"], "title": "Caminho Seguro", "artist": "Banda",
+        })
+        source = self.root / source_event["name"] / source_song["filename"]
+        original_source = source.read_bytes()
+
+        imported = event_manager.import_song(self.root, {
+            "folder": target_event["name"], "source": source_song["path"],
+        })
+
+        target = self.root / target_event["name"] / source_song["filename"]
+        self.assertEqual(imported["filename"], source_song["filename"])
+        imported_source = target.read_text(encoding="utf-8")
+        self.assertIn("<pre>Caminho Seguro — Banda\n\n</pre>", imported_source)
+        self.assertIn('class="back-to-index-btn" href="index.html"', imported_source)
+        self.assertNotRegex(imported_source, r"<p(?:\s|>)")
+        self.assertNotIn("next-song-btn", imported_source)
+        self.assertIn("Caminho Seguro — Banda", (self.root / target_event["name"] / "index.html").read_text(encoding="utf-8"))
+        self.assertTrue(source.is_file())
+        self.assertEqual(source.read_bytes(), original_source)
+        with self.assertRaises(event_manager.ManagerError) as collision:
+            event_manager.import_song(self.root, {
+                "folder": target_event["name"], "source": source_song["path"],
+            })
+        self.assertEqual(collision.exception.code, "song_exists")
+        with self.assertRaises(event_manager.ManagerError) as invalid:
+            event_manager.import_song(self.root, {
+                "folder": target_event["name"], "source": "../_referencia_evento/cifra.html",
+            })
+        self.assertEqual(invalid.exception.code, "path_forbidden")
+
+    def test_import_song_keeps_only_pre_content_and_current_index_link(self) -> None:
+        source_event = event_manager.create_event(self.root, {"mode": "name", "name": "Origem"})
+        target_event = event_manager.create_event(self.root, {"mode": "name", "name": "Destino"})
+        source_song = event_manager.create_song(self.root, {
+            "folder": source_event["name"], "title": "Caminho Seguro", "artist": "Banda",
+        })
+        source = self.root / source_event["name"] / source_song["filename"]
+        source.write_text(
+            '<!doctype html><html><head><title>Outra página</title></head><body>'
+            '<span class="holyrics-title" hidden>Caminho Seguro</span>'
+            '<span class="holyrics-artist" hidden>Banda</span>'
+            '<div class="pre-intro-fala"><p>Tom: G</p><p>Notas de importação</p></div>'
+            '<iframe src="https://www.youtube.com/embed/example"></iframe>'
+            '<pre>Caminho Seguro — Banda\n\nG       D\nConteúdo principal\n</pre>'
+            '<a class="back-to-index-btn" href="../indice-antigo.html">Índice antigo</a>'
+            '<a class="next-song-btn" href="outra.html">Próxima</a>'
+            '<script>conteúdo auxiliar</script></body></html>',
+            encoding="utf-8",
+        )
+
+        event_manager.import_song(self.root, {
+            "folder": target_event["name"], "source": source_song["path"],
+        })
+
+        imported = (self.root / target_event["name"] / source_song["filename"]).read_text(encoding="utf-8")
+        self.assertIn("<pre>Caminho Seguro — Banda\n\nG       D\nConteúdo principal\n</pre>", imported)
+        self.assertIn('class="back-to-index-btn" href="index.html"', imported)
+        self.assertNotIn("pre-intro-fala", imported)
+        self.assertNotIn("Notas de importação", imported)
+        self.assertNotIn("<iframe", imported)
+        self.assertNotIn("next-song-btn", imported)
+        self.assertNotIn("outra.html", imported)
+        self.assertNotRegex(imported, r"<p(?:\s|>)")
 
     def test_rejects_invalid_youtube_and_song_rename_collision(self) -> None:
         event = event_manager.create_event(self.root, {"mode": "name", "name": "Evento Teste"})
@@ -209,7 +318,9 @@ class EventManagerTests(unittest.TestCase):
         self.assertIn("method:'PUT'", source)
         self.assertIn("Link do YouTube (opcional)", source)
         self.assertIn("Editar cifra", source)
-        self.assertIn("Editar evento", source)
+        self.assertIn("Editar pasta", source)
+        self.assertIn("Arquivos gerais (fora do catálogo)", source)
+        self.assertIn("type:type.value", source)
         self.assertIn('class="dropdown management-only" hidden', markup)
         self.assertNotIn("configuracoes.js", (ROOT / "catalogo.html").read_text(encoding="utf-8"))
 

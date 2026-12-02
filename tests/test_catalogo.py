@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -26,12 +27,25 @@ class CatalogTests(unittest.TestCase):
             str(page.relative_to(ROOT))
             for index in ROOT.glob("*/index.html")
             if index.parent.name not in gerar_catalogo.IGNORED_DIRECTORIES
+            and gerar_catalogo.read_folder_type(index.parent) == "songs"
             for page in index.parent.glob("*.html")
             if page.name != "index.html"
         ]
         self.assertEqual(len(paths), len(set(paths)))
         self.assertEqual(set(paths), set(expected))
         self.assertTrue(all((ROOT / path).is_file() for path in paths))
+        self.assertNotIn("prompts", [folder["directory"] for folder in self.folders])
+
+    def test_general_folders_are_excluded_from_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            folder = root / "arquivos"
+            folder.mkdir()
+            (folder / "index.html").write_text("<h1>Arquivos gerais</h1>", encoding="utf-8")
+            (folder / ".folder.json").write_text('{"type":"general"}\n', encoding="utf-8")
+            (folder / "letra.html").write_text("<pre>Uma letra</pre>", encoding="utf-8")
+
+            self.assertEqual(gerar_catalogo.build_catalog(root), {"folders": []})
 
     def test_folder_order_and_unlinked_songs(self) -> None:
         directories = [folder["directory"] for folder in self.folders]
@@ -51,6 +65,7 @@ class CatalogTests(unittest.TestCase):
             page
             for index in ROOT.glob("*/index.html")
             if index.parent.name not in gerar_catalogo.IGNORED_DIRECTORIES
+            and gerar_catalogo.read_folder_type(index.parent) == "songs"
             for page in index.parent.glob("*.html")
         ]
         song_count = sum(len(folder["songs"]) for folder in self.folders)

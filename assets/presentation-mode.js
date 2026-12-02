@@ -12,6 +12,7 @@
   var STORAGE_BG = 'catalog-presentation-bg';
   var STORAGE_FONT = 'catalog-presentation-font';
   var STORAGE_CLEAN_TOKENS_PREFIX = 'catalog-presentation-clean-tokens:';
+  var CATALOG_URL = '../catalogo.json';
 
   var MIN_FONT = 75;
   var MAX_FONT = 200;
@@ -35,6 +36,14 @@
   var digitBuffer = '';
   var modalOpen = false;
   var loading = false;
+  var blankPresentation = false;
+  var presentationErrorMessage = '';
+  var presentationLoadId = 0;
+  var searchRequestId = 0;
+  var searchPanelOpen = false;
+  var catalogSongs = null;
+  var catalogPromise = null;
+  var catalogContentPromise = null;
   var cleanReviewState = null;
   var cleanLoading = false;
 
@@ -50,6 +59,15 @@
   var cleanMenu;
   var modal;
   var modalBg;
+  var modalControls;
+  var searchBtn;
+  var searchPanel;
+  var searchInput;
+  var searchByTitleInput;
+  var searchByContentInput;
+  var searchCleanTokensInput;
+  var searchResults;
+  var searchStatus;
   var stage;
   var digitHint;
   var bgWarning;
@@ -213,8 +231,12 @@
     return STORAGE_CLEAN_TOKENS_PREFIX + (getIndexFolder() || 'evento');
   }
 
-  function loadCleanTokenCorrections() {
-    var raw = readStorage(getCleanTokensStorageKey(), '');
+  function getSongCleanTokensStorageKey(songPath) {
+    return getCleanTokensStorageKey() + ':' + encodeURIComponent(songPath);
+  }
+
+  function loadCleanTokenCorrections(storageKey) {
+    var raw = readStorage(storageKey || getCleanTokensStorageKey(), '');
     if (!raw) return {};
     try {
       var parsed = JSON.parse(raw);
@@ -229,8 +251,8 @@
     }
   }
 
-  function saveCleanTokenCorrections(corrections) {
-    var key = getCleanTokensStorageKey();
+  function saveCleanTokenCorrections(corrections, storageKey) {
+    var key = storageKey || getCleanTokensStorageKey();
     var map = corrections && typeof corrections === 'object' ? corrections : {};
     var keys = Object.keys(map);
     if (!keys.length) {
@@ -448,10 +470,21 @@
     });
   }
 
-  function openCleanReview(songs, opener) {
-    var saved = loadCleanTokenCorrections();
+  function openCleanReview(songs, opener, options) {
+    if (!document.getElementById('holyrics-review-modal')) {
+      throw new Error('A janela de revisão de limpeza não está disponível nesta página.');
+    }
+    var reviewOptions = options || {};
+    var storageKey = reviewOptions.storageKey || getCleanTokensStorageKey();
+    var saved = loadCleanTokenCorrections(storageKey);
     var items = collectPresentationCleanItems(songs, saved);
-    cleanReviewState = { songs: songs, reviewItems: items, opener: opener };
+    cleanReviewState = {
+      songs: songs,
+      reviewItems: items,
+      opener: opener,
+      storageKey: storageKey,
+      onConfirm: reviewOptions.onConfirm
+    };
     var title = document.getElementById('holyrics-review-title');
     var description = document.getElementById('holyrics-review-description');
     var confirm = document.getElementById('holyrics-review-confirm');
@@ -465,13 +498,18 @@
 
   function confirmCleanReview() {
     if (!cleanReviewState) return;
+    var reviewState = cleanReviewState;
     var corrections = {};
-    cleanReviewState.reviewItems.forEach(function (item) {
+    reviewState.reviewItems.forEach(function (item) {
       if (item.useCollapsed && item.collapsed) corrections[item.source] = item.collapsed;
       else if (item.useCorrected) corrections[item.source] = item.corrected;
     });
-    saveCleanTokenCorrections(corrections);
+    if (!saveCleanTokenCorrections(corrections, reviewState.storageKey)) {
+      window.alert('Não foi possível salvar as escolhas de limpeza.');
+      return;
+    }
     closeCleanReview();
+    if (typeof reviewState.onConfirm === 'function') reviewState.onConfirm(corrections);
   }
 
   function getSongLinksFromIndex() {
@@ -591,6 +629,12 @@
     bgBtn.textContent = 'fundo';
     bgBtn.addEventListener('click', openBgPickerModal);
 
+    var searchPresentationBtn = document.createElement('button');
+    searchPresentationBtn.type = 'button';
+    searchPresentationBtn.className = 'presentation-prefs-btn';
+    searchPresentationBtn.textContent = 'Pesquisar';
+    searchPresentationBtn.addEventListener('click', openBlankSearchPresentation);
+
     scrollBtn = document.createElement('button');
     scrollBtn.type = 'button';
     scrollBtn.className = 'presentation-prefs-btn';
@@ -615,6 +659,7 @@
     bgGroup.className = 'presentation-prefs-group';
     bgGroup.appendChild(bgBtn);
     insertCleanControl(bgGroup);
+    bgGroup.appendChild(searchPresentationBtn);
 
     var viewGroup = document.createElement('div');
     viewGroup.className = 'presentation-prefs-group';
@@ -739,7 +784,24 @@
     escBtn.setAttribute('aria-label', 'Fechar apresentação');
     escBtn.addEventListener('click', function (event) {
       event.stopPropagation();
-      closeModal();
+      closeModal(false);
+    });
+
+    modalControls = document.createElement('div');
+    modalControls.className = 'presentation-modal-controls';
+
+    var blankBtn = document.createElement('button');
+    blankBtn.type = 'button';
+    blankBtn.className = 'presentation-modal-blank';
+    blankBtn.textContent = 'Tela vazia';
+    blankBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      blankPresentation = true;
+      presentationErrorMessage = '';
+      strophes = [];
+      currentIndex = 0;
+      closeSearchPanel();
+      renderPresentation();
     });
 
     var fonts = document.createElement('div');
@@ -764,6 +826,22 @@
     });
     fonts.append(minus, plus);
 
+    searchBtn = document.createElement('button');
+    searchBtn.type = 'button';
+    searchBtn.className = 'presentation-modal-search-toggle';
+    searchBtn.textContent = '⋮';
+    searchBtn.title = 'Pesquisar músicas';
+    searchBtn.setAttribute('aria-label', 'Abrir pesquisa de músicas');
+    searchBtn.setAttribute('aria-controls', 'presentation-search-panel');
+    searchBtn.setAttribute('aria-expanded', 'false');
+    searchBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      setSearchPanelOpen(!searchPanelOpen);
+    });
+
+    modalControls.append(blankBtn, fonts, searchBtn);
+    createSearchPanel();
+
     stage = document.createElement('div');
     stage.className = 'presentation-stage';
     stage.addEventListener('click', onStageClick);
@@ -779,8 +857,340 @@
     bgWarning.className = 'presentation-bg-warning';
     bgWarning.hidden = true;
 
-    modal.append(modalBg, escBtn, fonts, stage, digitHint, bgWarning);
+    modal.append(modalBg, escBtn, modalControls, searchPanel, stage, digitHint, bgWarning);
     document.body.appendChild(modal);
+  }
+
+  function createSearchPanel() {
+    searchPanel = document.createElement('section');
+    searchPanel.className = 'presentation-search-panel';
+    searchPanel.id = 'presentation-search-panel';
+    searchPanel.hidden = true;
+    searchPanel.setAttribute('aria-label', 'Pesquisar músicas do catálogo');
+
+    searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.className = 'presentation-search-input';
+    searchInput.placeholder = 'Pesquisar no catálogo';
+    searchInput.setAttribute('aria-label', 'Pesquisar músicas');
+    searchInput.addEventListener('input', updateSearchResults);
+
+    var filters = document.createElement('div');
+    filters.className = 'presentation-search-filters';
+
+    var titleLabel = document.createElement('label');
+    searchByTitleInput = document.createElement('input');
+    searchByTitleInput.type = 'checkbox';
+    searchByTitleInput.checked = true;
+    searchByTitleInput.addEventListener('change', onSearchFilterChange);
+    titleLabel.append(searchByTitleInput, document.createTextNode('Por título'));
+
+    var contentLabel = document.createElement('label');
+    searchByContentInput = document.createElement('input');
+    searchByContentInput.type = 'checkbox';
+    searchByContentInput.checked = false;
+    searchByContentInput.addEventListener('change', onSearchFilterChange);
+    contentLabel.append(searchByContentInput, document.createTextNode('Por conteúdo'));
+    filters.append(titleLabel, contentLabel);
+
+    var cleanupOptions = document.createElement('div');
+    cleanupOptions.className = 'presentation-search-clean-option';
+    var cleanupLabel = document.createElement('label');
+    searchCleanTokensInput = document.createElement('input');
+    searchCleanTokensInput.type = 'checkbox';
+    searchCleanTokensInput.checked = true;
+    cleanupLabel.append(
+      searchCleanTokensInput,
+      document.createTextNode('Ao abrir fazer limpeza de traços e underlines')
+    );
+    cleanupOptions.appendChild(cleanupLabel);
+
+    searchStatus = document.createElement('p');
+    searchStatus.className = 'presentation-search-status';
+    searchStatus.setAttribute('role', 'status');
+    searchStatus.setAttribute('aria-live', 'polite');
+
+    searchResults = document.createElement('div');
+    searchResults.className = 'presentation-search-results';
+
+    searchPanel.append(searchInput, filters, cleanupOptions, searchStatus, searchResults);
+  }
+
+  function setSearchPanelOpen(open) {
+    searchPanelOpen = !!open;
+    if (searchPanel) searchPanel.hidden = !searchPanelOpen;
+    if (searchBtn) searchBtn.setAttribute('aria-expanded', searchPanelOpen ? 'true' : 'false');
+    if (modalControls) modalControls.classList.toggle('is-open', searchPanelOpen);
+    if (searchPanelOpen) {
+      updateSearchResults();
+      searchInput.focus();
+    }
+  }
+
+  function closeSearchPanel() {
+    if (searchPanelOpen) setSearchPanelOpen(false);
+  }
+
+  function onSearchFilterChange(event) {
+    if (!searchByTitleInput.checked && !searchByContentInput.checked) {
+      event.target.checked = true;
+      return;
+    }
+    updateSearchResults();
+  }
+
+  function normalizeSearchText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function matchesCatalogSong(song, query, byTitle, byContent) {
+    var normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) return false;
+    return (byTitle && normalizeSearchText(song.title).indexOf(normalizedQuery) !== -1) ||
+      (byContent && normalizeSearchText(song.searchContent).indexOf(normalizedQuery) !== -1);
+  }
+
+  function getCatalogRootUrl() {
+    return new URL('../', scriptUrl).href;
+  }
+
+  function loadCatalog() {
+    if (catalogPromise) return catalogPromise;
+    catalogPromise = fetch(new URL(CATALOG_URL, scriptUrl).href, { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Erro HTTP ' + response.status);
+        return response.json();
+      })
+      .then(function (catalog) {
+        if (!catalog || !Array.isArray(catalog.folders)) {
+          throw new Error('Formato inválido do catálogo.');
+        }
+        var songs = [];
+        catalog.folders.forEach(function (folder) {
+          if (!folder || !Array.isArray(folder.songs)) return;
+          folder.songs.forEach(function (song) {
+            if (!song || typeof song.title !== 'string' || typeof song.path !== 'string') return;
+            songs.push({
+              title: song.title,
+              path: song.path,
+              folderName: folder.name || '',
+              searchContent: '',
+              searchContentAvailable: false,
+              searchContentLoaded: false
+            });
+          });
+        });
+        if (!songs.length) throw new Error('O catálogo não contém músicas.');
+        catalogSongs = songs;
+        return songs;
+      })
+      .catch(function (error) {
+        catalogPromise = null;
+        throw error;
+      });
+    return catalogPromise;
+  }
+
+  function fetchCatalogSongContent(song) {
+    var path = song.path.split('/').map(encodeURIComponent).join('/');
+    var url = new URL(path, getCatalogRootUrl()).href;
+    return fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Erro HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var pre = doc.querySelector('body > pre') || doc.querySelector('pre');
+        song.searchContent = pre ? (pre.textContent || '') : '';
+        song.searchContentAvailable = true;
+        song.searchContentLoaded = true;
+        return true;
+      })
+      .catch(function () {
+        song.searchContent = '';
+        song.searchContentAvailable = false;
+        song.searchContentLoaded = true;
+        return false;
+      });
+  }
+
+  function loadCatalogSongContents(songs) {
+    if (catalogContentPromise) return catalogContentPromise;
+    var nextIndex = 0;
+    var failures = 0;
+
+    function worker() {
+      if (nextIndex >= songs.length) return Promise.resolve();
+      var song = songs[nextIndex++];
+      var load = song.searchContentLoaded
+        ? Promise.resolve(song.searchContentAvailable)
+        : fetchCatalogSongContent(song);
+      return load.then(function (loaded) {
+        if (!loaded) failures += 1;
+        return worker();
+      });
+    }
+
+    var workers = [];
+    for (var i = 0; i < Math.min(8, songs.length); i++) workers.push(worker());
+    catalogContentPromise = Promise.all(workers).then(function () {
+      return failures;
+    });
+    return catalogContentPromise;
+  }
+
+  function renderSearchMatches(songs, query, byTitle, byContent) {
+    searchResults.replaceChildren();
+    var matches = songs.filter(function (song) {
+      return matchesCatalogSong(song, query, byTitle, byContent);
+    });
+    matches.forEach(function (song) {
+      var result = document.createElement('button');
+      result.type = 'button';
+      result.className = 'presentation-search-result';
+      var title = document.createElement('span');
+      title.textContent = song.title;
+      result.appendChild(title);
+      if (song.folderName) {
+        var folder = document.createElement('small');
+        folder.textContent = song.folderName;
+        result.appendChild(folder);
+      }
+      result.addEventListener('click', function () {
+        loadSearchResult(song);
+      });
+      searchResults.appendChild(result);
+    });
+    if (!matches.length) {
+      var empty = document.createElement('p');
+      empty.className = 'presentation-search-empty';
+      empty.textContent = 'Nenhuma música encontrada.';
+      searchResults.appendChild(empty);
+    }
+    return matches.length;
+  }
+
+  function updateSearchResults() {
+    if (!searchInput || !searchPanelOpen) return;
+    var requestId = ++searchRequestId;
+    var query = searchInput.value;
+    var byTitle = searchByTitleInput.checked;
+    var byContent = searchByContentInput.checked;
+    searchResults.replaceChildren();
+    if (!normalizeSearchText(query)) {
+      searchStatus.textContent = 'Digite para pesquisar no catálogo.';
+      return;
+    }
+
+    searchStatus.textContent = 'Carregando catálogo…';
+    loadCatalog().then(function (songs) {
+      if (requestId !== searchRequestId || !searchPanelOpen) return;
+      catalogSongs = songs;
+      if (byTitle) renderSearchMatches(songs, query, true, false);
+      else searchResults.replaceChildren();
+
+      if (!byContent) {
+        if (!byTitle) {
+          searchStatus.textContent = 'Selecione ao menos um filtro de pesquisa.';
+          return;
+        }
+        if (!searchResults.childNodes.length) {
+          var noMatches = document.createElement('p');
+          noMatches.className = 'presentation-search-empty';
+          noMatches.textContent = 'Nenhuma música encontrada.';
+          searchResults.appendChild(noMatches);
+        }
+        searchStatus.textContent = '';
+        return;
+      }
+
+      searchStatus.textContent = 'Pesquisando no conteúdo das músicas…';
+      loadCatalogSongContents(songs).then(function (failures) {
+        if (requestId !== searchRequestId || !searchPanelOpen) return;
+        renderSearchMatches(songs, query, byTitle, true);
+        searchStatus.textContent = failures
+          ? 'Não foi possível pesquisar o conteúdo de ' + failures + ' música(s).'
+          : '';
+      });
+    }).catch(function (error) {
+      if (requestId !== searchRequestId || !searchPanelOpen) return;
+      console.error('Não foi possível carregar o catálogo para pesquisa.', error);
+      searchStatus.textContent = 'Não foi possível carregar o catálogo: ' + error.message;
+    });
+  }
+
+  function openBlankSearchPresentation() {
+    blankPresentation = true;
+    presentationErrorMessage = '';
+    strophes = [];
+    currentIndex = 0;
+    if (searchInput) searchInput.value = '';
+    if (searchByTitleInput) searchByTitleInput.checked = true;
+    if (searchByContentInput) searchByContentInput.checked = false;
+    if (searchCleanTokensInput) searchCleanTokensInput.checked = true;
+    openModal(true);
+  }
+
+  function loadSearchResult(song) {
+    if (searchCleanTokensInput && searchCleanTokensInput.checked) {
+      startSearchSongCleanReview(song);
+      return;
+    }
+    var path = song.path.split('/').map(encodeURIComponent).join('/');
+    loadPresentationSong(new URL(path, getCatalogRootUrl()).href, song.title, false);
+  }
+
+  function startSearchSongCleanReview(song) {
+    if (cleanLoading || cleanReviewState) return;
+    if (window.location.protocol === 'file:') {
+      searchStatus.textContent = 'Abra o índice via servidor HTTP local para limpar a música.';
+      return;
+    }
+
+    cleanLoading = true;
+    var loadId = ++presentationLoadId;
+    var path = song.path.split('/').map(encodeURIComponent).join('/');
+    var fetchUrl = new URL(path, getCatalogRootUrl());
+    fetchUrl.searchParams.set('_presentation', String(Date.now()));
+    searchStatus.textContent = 'Carregando “' + song.title + '” para limpeza…';
+
+    fetch(fetchUrl.href, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Erro HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        if (loadId !== presentationLoadId) return;
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var pre = doc.querySelector('body > pre') || doc.querySelector('pre');
+        var raw = pre ? (pre.textContent || '') : '';
+        var title = extractTitleFromDoc(doc, song.title);
+        openCleanReview([{ preText: raw }], searchBtn, {
+          storageKey: getSongCleanTokensStorageKey(song.path),
+          onConfirm: function (corrections) {
+            if (loadId !== presentationLoadId) return;
+            setPresentationSong(raw, title, corrections);
+            closeSearchPanel();
+            if (searchStatus) searchStatus.textContent = '';
+            renderPresentation();
+          }
+        });
+        searchStatus.textContent = '';
+      })
+      .catch(function (error) {
+        if (loadId !== presentationLoadId) return;
+        console.error('Não foi possível abrir a revisão da música.', error);
+        searchStatus.textContent = 'Não foi possível preparar a limpeza de “' + song.title + '”: ' + error.message;
+      })
+      .then(function () {
+        if (loadId === presentationLoadId) cleanLoading = false;
+      });
   }
 
   function onStageTouchStart(event) {
@@ -998,10 +1408,12 @@
     stage.classList.toggle('is-scroll', viewMode === 'scroll');
     stage.replaceChildren();
 
+    if (blankPresentation) return;
+
     if (!strophes.length) {
       var empty = document.createElement('p');
       empty.className = 'presentation-empty';
-      empty.textContent = EMPTY_MESSAGE;
+      empty.textContent = presentationErrorMessage || EMPTY_MESSAGE;
       stage.appendChild(empty);
       return;
     }
@@ -1078,8 +1490,9 @@
   }
 
   function requestFullscreenBestEffort() {
-    if (!modal || !modal.requestFullscreen) return;
-    var result = modal.requestFullscreen();
+    var fullscreenTarget = document.documentElement;
+    if (!fullscreenTarget || !fullscreenTarget.requestFullscreen) return;
+    var result = fullscreenTarget.requestFullscreen();
     if (result && typeof result.catch === 'function') {
       result.catch(function () { /* fallback viewport */ });
     }
@@ -1092,7 +1505,7 @@
     }
   }
 
-  function openModal() {
+  function openModal(openSearch) {
     if (!modal) createModal();
     applyModalBackground();
     modal.hidden = false;
@@ -1102,51 +1515,83 @@
     updateDigitHint();
     renderPresentation();
     requestFullscreenBestEffort();
+    if (openSearch) setSearchPanelOpen(true);
+    else closeSearchPanel();
   }
 
-  function closeModal() {
+  function closeModal(shouldExitFullscreen) {
     if (!modalOpen) return;
     modalOpen = false;
     digitBuffer = '';
     updateDigitHint();
-    exitFullscreenBestEffort();
+    closeSearchPanel();
+    if (shouldExitFullscreen !== false) exitFullscreenBestEffort();
     if (modal) modal.hidden = true;
     document.body.style.overflow = '';
     strophes = [];
     currentIndex = 0;
+    blankPresentation = false;
+    presentationErrorMessage = '';
   }
 
-  function openFromAnchor(anchor) {
-    if (!modeOn || loading) return;
-    var url = resolveSongUrl(anchor);
-    var fallbackTitle = normalizeTitle(anchor.textContent);
-    loading = true;
+  function setPresentationSong(raw, title, corrections) {
+    var cleanedRaw = applyPresentationCleanTokensToRaw(raw, corrections);
+    strophes = parsePresentableStrophes(cleanedRaw, title);
+    currentIndex = 0;
+    blankPresentation = false;
+    presentationErrorMessage = '';
+  }
+
+  function loadPresentationSong(url, fallbackTitle, openAfterLoad, corrections) {
+    var loadId = ++presentationLoadId;
+    if (!openAfterLoad && searchStatus) {
+      searchStatus.textContent = 'Carregando “' + fallbackTitle + '”…';
+    }
     // Evita HTML antigo em cache depois de editar/separar estrofes na cifra.
     var fetchUrl = new URL(url);
     fetchUrl.searchParams.set('_presentation', String(Date.now()));
-    fetch(fetchUrl.href, { credentials: 'same-origin', cache: 'no-store' })
+    return fetch(fetchUrl.href, { credentials: 'same-origin', cache: 'no-store' })
       .then(function (response) {
-        if (!response.ok) throw new Error('fetch failed');
+        if (!response.ok) throw new Error('Erro HTTP ' + response.status);
         return response.text();
       })
       .then(function (html) {
+        if (loadId !== presentationLoadId) return;
         var doc = new DOMParser().parseFromString(html, 'text/html');
         var pre = doc.querySelector('body > pre') || doc.querySelector('pre');
         var raw = pre ? (pre.textContent || '') : '';
         var title = extractTitleFromDoc(doc, fallbackTitle);
-        var cleanedRaw = applyPresentationCleanTokensToRaw(raw, loadCleanTokenCorrections());
-        strophes = parsePresentableStrophes(cleanedRaw, title);
-        currentIndex = 0;
-        openModal();
+        setPresentationSong(raw, title, corrections || loadCleanTokenCorrections());
+        if (openAfterLoad) {
+          openModal(false);
+        } else {
+          closeSearchPanel();
+          if (searchStatus) searchStatus.textContent = '';
+          renderPresentation();
+        }
       })
-      .catch(function () {
-        strophes = [];
-        currentIndex = 0;
-        openModal();
+      .catch(function (error) {
+        if (loadId !== presentationLoadId) return;
+        console.error('Não foi possível carregar a música para apresentação.', error);
+        if (openAfterLoad) {
+          strophes = [];
+          currentIndex = 0;
+          blankPresentation = false;
+          presentationErrorMessage = 'Não foi possível carregar a música.';
+          openModal(false);
+        } else if (searchStatus) {
+          searchStatus.textContent = 'Não foi possível carregar “' + fallbackTitle + '”. A apresentação atual foi mantida.';
+        }
       })
       .then(function () {
-        loading = false;
+        if (loadId === presentationLoadId) loading = false;
       });
+  }
+
+  function openFromAnchor(anchor) {
+    if (!modeOn || loading) return;
+    loading = true;
+    loadPresentationSong(resolveSongUrl(anchor), normalizeTitle(anchor.textContent), true);
   }
 
   function onContentClick(event) {
@@ -1164,6 +1609,10 @@
 
   function onKeyDown(event) {
     if (!modalOpen) return;
+    if (event.defaultPrevented ||
+        (event.target.closest && event.target.closest('.holyrics-review-modal:not([hidden])'))) {
+      return;
+    }
     var key = event.key;
 
     if (key === 'Escape') {
@@ -1173,6 +1622,8 @@
       closeModal();
       return;
     }
+
+    if (event.target.closest && event.target.closest('.presentation-search-panel')) return;
 
     if (key === 'ArrowLeft' || key === 'ArrowUp' || key === 'PageUp') {
       event.preventDefault();
@@ -1212,10 +1663,8 @@
   }
 
   function onFullscreenChange() {
-    // O navegador consome o primeiro Esc só para sair do fullscreen;
-    // fechar a apresentação no mesmo gesto.
     if (!modalOpen) return;
-    if (!document.fullscreenElement) closeModal();
+    if (!document.fullscreenElement) closeModal(false);
   }
 
   function init() {
