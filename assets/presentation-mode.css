@@ -185,6 +185,89 @@
     color: #b71c1c;
 }
 
+.presentation-bible-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 4600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, .6);
+}
+
+.presentation-bible-modal[hidden] {
+    display: none !important;
+}
+
+.presentation-bible-dialog {
+    width: min(100%, 440px);
+    border-radius: 10px;
+    padding: 18px 16px 14px;
+    background: #fff;
+    color: #222;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .3);
+}
+
+.presentation-bible-dialog h2 {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+}
+
+.presentation-bible-dialog p {
+    color: #555;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.presentation-bible-file-label {
+    display: block;
+    margin: 14px 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.presentation-bible-file-label input {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    font: inherit;
+}
+
+.presentation-bible-upload-status {
+    min-height: 1em;
+}
+
+.presentation-bible-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.presentation-bible-actions button,
+.presentation-bible-replace {
+    border: 1px solid #c5cad3;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #f5f6f8;
+    color: #222;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+}
+
+.presentation-bible-replace {
+    align-self: flex-start;
+    margin-top: 8px;
+    background: #272c35;
+    color: #f2f4f7;
+}
+
+.presentation-search-bible-fields[hidden],
+.presentation-search-lyrics-fields[hidden] {
+    display: none !important;
+}
+
 body.presentation-mode-on {
     background:
         radial-gradient(ellipse at top, rgba(198, 40, 40, .18), transparent 55%),

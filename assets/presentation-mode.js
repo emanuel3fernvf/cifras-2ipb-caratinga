@@ -37,13 +37,24 @@
   var modalOpen = false;
   var loading = false;
   var blankPresentation = false;
+  var biblePresentation = false;
   var presentationErrorMessage = '';
   var presentationLoadId = 0;
   var searchRequestId = 0;
   var searchPanelOpen = false;
+  var searchMode = 'lyrics';
   var catalogSongs = null;
   var catalogPromise = null;
   var catalogContentPromise = null;
+  var bibleDbPromise = null;
+  var bibleVerses = null;
+  var bibleUploadModal;
+  var bibleUploadInput;
+  var bibleUploadStatus;
+  var bibleSearchInput;
+  var bibleSearchStatus;
+  var bibleSearchResults;
+  var bibleReplaceBtn;
   var cleanReviewState = null;
   var cleanLoading = false;
 
@@ -632,8 +643,14 @@
     var searchPresentationBtn = document.createElement('button');
     searchPresentationBtn.type = 'button';
     searchPresentationBtn.className = 'presentation-prefs-btn';
-    searchPresentationBtn.textContent = 'Pesquisar';
+    searchPresentationBtn.textContent = 'Letras';
     searchPresentationBtn.addEventListener('click', openBlankSearchPresentation);
+
+    var biblePresentationBtn = document.createElement('button');
+    biblePresentationBtn.type = 'button';
+    biblePresentationBtn.className = 'presentation-prefs-btn';
+    biblePresentationBtn.textContent = 'Bíblia';
+    biblePresentationBtn.addEventListener('click', openBibleSearchPresentation);
 
     scrollBtn = document.createElement('button');
     scrollBtn.type = 'button';
@@ -659,7 +676,7 @@
     bgGroup.className = 'presentation-prefs-group';
     bgGroup.appendChild(bgBtn);
     insertCleanControl(bgGroup);
-    bgGroup.appendChild(searchPresentationBtn);
+    bgGroup.append(searchPresentationBtn, biblePresentationBtn);
 
     var viewGroup = document.createElement('div');
     viewGroup.className = 'presentation-prefs-group';
@@ -672,6 +689,7 @@
       actions.parentNode.appendChild(prefsRow);
     }
     createBgPickerModal();
+    createBibleUploadModal();
   }
 
   function createBgPickerModal() {
@@ -730,6 +748,167 @@
 
   function closeBgPickerModal() {
     if (bgPickerModal) bgPickerModal.hidden = true;
+  }
+
+  function createBibleUploadModal() {
+    if (bibleUploadModal) return;
+    bibleUploadModal = document.createElement('div');
+    bibleUploadModal.className = 'presentation-bible-modal';
+    bibleUploadModal.hidden = true;
+    bibleUploadModal.setAttribute('role', 'dialog');
+    bibleUploadModal.setAttribute('aria-modal', 'true');
+    bibleUploadModal.setAttribute('aria-labelledby', 'presentation-bible-title');
+
+    var dialog = document.createElement('section');
+    dialog.className = 'presentation-bible-dialog';
+
+    var title = document.createElement('h2');
+    title.id = 'presentation-bible-title';
+    title.textContent = 'Carregar Bíblia';
+
+    var hint = document.createElement('p');
+    hint.textContent = 'Selecione um arquivo de Bíblia no formato Zefania XML. O arquivo ficará salvo somente neste navegador.';
+
+    var inputLabel = document.createElement('label');
+    inputLabel.className = 'presentation-bible-file-label';
+    inputLabel.textContent = 'Arquivo Zefania XML';
+    bibleUploadInput = document.createElement('input');
+    bibleUploadInput.type = 'file';
+    bibleUploadInput.accept = '.xml,text/xml,application/xml';
+    bibleUploadInput.setAttribute('aria-label', 'Selecionar arquivo Zefania XML');
+    bibleUploadInput.addEventListener('change', onBibleFileSelected);
+    inputLabel.appendChild(bibleUploadInput);
+
+    bibleUploadStatus = document.createElement('p');
+    bibleUploadStatus.className = 'presentation-bible-upload-status';
+    bibleUploadStatus.setAttribute('role', 'status');
+    bibleUploadStatus.setAttribute('aria-live', 'polite');
+
+    var actions = document.createElement('div');
+    actions.className = 'presentation-bible-actions';
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = 'Fechar';
+    closeBtn.addEventListener('click', closeBibleUploadModal);
+    actions.appendChild(closeBtn);
+
+    dialog.append(title, hint, inputLabel, bibleUploadStatus, actions);
+    bibleUploadModal.appendChild(dialog);
+    bibleUploadModal.addEventListener('click', function (event) {
+      if (event.target === bibleUploadModal) closeBibleUploadModal();
+    });
+    document.body.appendChild(bibleUploadModal);
+  }
+
+  function openBibleUploadModal(message) {
+    if (!bibleUploadModal) createBibleUploadModal();
+    bibleUploadInput.value = '';
+    bibleUploadStatus.textContent = message || '';
+    bibleUploadModal.hidden = false;
+    bibleUploadInput.focus();
+  }
+
+  function closeBibleUploadModal() {
+    if (bibleUploadModal) bibleUploadModal.hidden = true;
+  }
+
+  function openBibleDatabase() {
+    if (bibleDbPromise) return bibleDbPromise;
+    if (!window.indexedDB) {
+      return Promise.reject(new Error('Este navegador não oferece armazenamento local para a Bíblia.'));
+    }
+    bibleDbPromise = new Promise(function (resolve, reject) {
+      var request = window.indexedDB.open('catalog-presentation-bible', 1);
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains('bible')) {
+          db.createObjectStore('bible', { keyPath: 'key' });
+        }
+      };
+      request.onsuccess = function () {
+        resolve(request.result);
+      };
+      request.onerror = function () {
+        bibleDbPromise = null;
+        reject(request.error || new Error('Não foi possível abrir o armazenamento local da Bíblia.'));
+      };
+      request.onblocked = function () {
+        bibleDbPromise = null;
+        reject(new Error('O armazenamento da Bíblia está bloqueado por outra aba. Feche outras abas do aplicativo e tente novamente.'));
+      };
+    });
+    return bibleDbPromise;
+  }
+
+  function readStoredBible() {
+    return openBibleDatabase().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var transaction = db.transaction('bible', 'readonly');
+        var request = transaction.objectStore('bible').get('active');
+        var record = null;
+        request.onsuccess = function () {
+          record = request.result || null;
+        };
+        transaction.oncomplete = function () {
+          resolve(record);
+        };
+        transaction.onerror = function () {
+          reject(transaction.error || new Error('Não foi possível ler a Bíblia salva neste navegador.'));
+        };
+        transaction.onabort = function () {
+          reject(transaction.error || new Error('A leitura da Bíblia salva foi cancelada.'));
+        };
+      });
+    });
+  }
+
+  function saveBibleXml(xml, fileName) {
+    return openBibleDatabase().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var transaction = db.transaction('bible', 'readwrite');
+        transaction.objectStore('bible').put({
+          key: 'active',
+          xml: xml,
+          fileName: fileName
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = function () {
+          reject(transaction.error || new Error('Não foi possível salvar a Bíblia neste navegador.'));
+        };
+        transaction.onabort = function () {
+          reject(transaction.error || new Error('O salvamento da Bíblia foi cancelado.'));
+        };
+      });
+    });
+  }
+
+  function onBibleFileSelected() {
+    var file = bibleUploadInput && bibleUploadInput.files && bibleUploadInput.files[0];
+    if (!file) return;
+    bibleUploadStatus.textContent = 'Lendo e validando o arquivo…';
+    var reader = new FileReader();
+    reader.onload = function () {
+      var xml = typeof reader.result === 'string' ? reader.result : '';
+      try {
+        bibleVerses = parseZefaniaBible(xml);
+      } catch (error) {
+        bibleVerses = null;
+        bibleUploadStatus.textContent = error.message;
+        return;
+      }
+      saveBibleXml(xml, file.name).then(function () {
+        closeBibleUploadModal();
+        openBibleSearchPresentation(true);
+      }).catch(function (error) {
+        bibleVerses = null;
+        console.error('Não foi possível salvar a Bíblia no navegador.', error);
+        bibleUploadStatus.textContent = 'Não foi possível salvar o arquivo: ' + error.message;
+      });
+    };
+    reader.onerror = function () {
+      bibleUploadStatus.textContent = 'Não foi possível ler o arquivo selecionado.';
+    };
+    reader.readAsText(file);
   }
 
   function clearBackground() {
@@ -797,6 +976,7 @@
     blankBtn.addEventListener('click', function (event) {
       event.stopPropagation();
       blankPresentation = true;
+      biblePresentation = false;
       presentationErrorMessage = '';
       strophes = [];
       currentIndex = 0;
@@ -830,12 +1010,16 @@
     searchBtn.type = 'button';
     searchBtn.className = 'presentation-modal-search-toggle';
     searchBtn.textContent = '⋮';
-    searchBtn.title = 'Pesquisar músicas';
-    searchBtn.setAttribute('aria-label', 'Abrir pesquisa de músicas');
     searchBtn.setAttribute('aria-controls', 'presentation-search-panel');
     searchBtn.setAttribute('aria-expanded', 'false');
+    searchBtn.title = 'Pesquisar letras';
+    searchBtn.setAttribute('aria-label', 'Abrir pesquisa de letras');
     searchBtn.addEventListener('click', function (event) {
       event.stopPropagation();
+      if (searchMode === 'bible') {
+        openBibleSearchPresentation(true);
+        return;
+      }
       setSearchPanelOpen(!searchPanelOpen);
     });
 
@@ -913,17 +1097,69 @@
     searchResults = document.createElement('div');
     searchResults.className = 'presentation-search-results';
 
-    searchPanel.append(searchInput, filters, cleanupOptions, searchStatus, searchResults);
+    var lyricsSearchFields = document.createElement('div');
+    lyricsSearchFields.className = 'presentation-search-lyrics-fields';
+    lyricsSearchFields.append(searchInput, filters, cleanupOptions, searchStatus, searchResults);
+
+    bibleSearchInput = document.createElement('input');
+    bibleSearchInput.type = 'search';
+    bibleSearchInput.className = 'presentation-search-input';
+    bibleSearchInput.placeholder = 'Pesquisar por palavra, livro ou referência';
+    bibleSearchInput.setAttribute('aria-label', 'Pesquisar na Bíblia');
+    bibleSearchInput.addEventListener('input', updateBibleSearchResults);
+
+    bibleSearchStatus = document.createElement('p');
+    bibleSearchStatus.className = 'presentation-search-status';
+    bibleSearchStatus.setAttribute('role', 'status');
+    bibleSearchStatus.setAttribute('aria-live', 'polite');
+
+    bibleSearchResults = document.createElement('div');
+    bibleSearchResults.className = 'presentation-search-results';
+
+    bibleReplaceBtn = document.createElement('button');
+    bibleReplaceBtn.type = 'button';
+    bibleReplaceBtn.className = 'presentation-bible-replace';
+    bibleReplaceBtn.textContent = 'Selecionar outro arquivo';
+    bibleReplaceBtn.addEventListener('click', function () {
+      openBibleUploadModal('');
+    });
+
+    var bibleSearchFields = document.createElement('div');
+    bibleSearchFields.className = 'presentation-search-bible-fields';
+    bibleSearchFields.hidden = true;
+    bibleSearchFields.append(bibleSearchInput, bibleSearchStatus, bibleSearchResults, bibleReplaceBtn);
+
+    searchPanel.append(lyricsSearchFields, bibleSearchFields);
   }
 
   function setSearchPanelOpen(open) {
     searchPanelOpen = !!open;
     if (searchPanel) searchPanel.hidden = !searchPanelOpen;
-    if (searchBtn) searchBtn.setAttribute('aria-expanded', searchPanelOpen ? 'true' : 'false');
+    if (searchPanel) {
+      searchPanel.setAttribute('aria-label', searchMode === 'bible'
+        ? 'Pesquisar na Bíblia carregada'
+        : 'Pesquisar músicas do catálogo');
+    }
+    if (searchBtn) {
+      searchBtn.setAttribute('aria-expanded', searchPanelOpen ? 'true' : 'false');
+      searchBtn.title = searchMode === 'bible' ? 'Pesquisar na Bíblia' : 'Pesquisar letras';
+      searchBtn.setAttribute('aria-label', searchMode === 'bible'
+        ? 'Abrir pesquisa na Bíblia'
+        : 'Abrir pesquisa de letras');
+    }
     if (modalControls) modalControls.classList.toggle('is-open', searchPanelOpen);
     if (searchPanelOpen) {
-      updateSearchResults();
-      searchInput.focus();
+      var lyricsFields = searchPanel.querySelector('.presentation-search-lyrics-fields');
+      var bibleFields = searchPanel.querySelector('.presentation-search-bible-fields');
+      lyricsFields.hidden = searchMode !== 'lyrics';
+      bibleFields.hidden = searchMode !== 'bible';
+      if (searchMode === 'bible') {
+        updateBibleSearchResults();
+        bibleSearchInput.focus();
+      } else {
+        updateSearchResults();
+        searchInput.focus();
+      }
     }
   }
 
@@ -948,11 +1184,169 @@
       .trim();
   }
 
+  var ZEFANIA_BOOK_NAMES = [
+    'Gênesis', 'Êxodo', 'Levítico', 'Números', 'Deuteronômio',
+    'Josué', 'Juízes', 'Rute', '1 Samuel', '2 Samuel',
+    '1 Reis', '2 Reis', '1 Crônicas', '2 Crônicas', 'Esdras',
+    'Neemias', 'Ester', 'Jó', 'Salmos', 'Provérbios',
+    'Eclesiastes', 'Cânticos', 'Isaías', 'Jeremias', 'Lamentações',
+    'Ezequiel', 'Daniel', 'Oseias', 'Joel', 'Amós',
+    'Obadias', 'Jonas', 'Miqueias', 'Naum', 'Habacuque',
+    'Sofonias', 'Ageu', 'Zacarias', 'Malaquias', 'Mateus',
+    'Marcos', 'Lucas', 'João', 'Atos', 'Romanos',
+    '1 Coríntios', '2 Coríntios', 'Gálatas', 'Efésios', 'Filipenses',
+    'Colossenses', '1 Tessalonicenses', '2 Tessalonicenses', '1 Timóteo', '2 Timóteo',
+    'Tito', 'Filemom', 'Hebreus', 'Tiago', '1 Pedro',
+    '2 Pedro', '1 João', '2 João', '3 João', 'Judas', 'Apocalipse'
+  ];
+
+  function getZefaniaChildren(parent, name) {
+    return Array.prototype.filter.call(parent.children || [], function (child) {
+      return String(child.localName || child.nodeName).toUpperCase() === name;
+    });
+  }
+
+  function parseZefaniaBible(xml) {
+    var doc = new DOMParser().parseFromString(String(xml || ''), 'application/xml');
+    var root = doc.documentElement;
+    if (!root || String(root.localName || root.nodeName).toUpperCase() !== 'XMLBIBLE' ||
+        doc.getElementsByTagName('parsererror').length) {
+      throw new Error('O arquivo não é um XML Zefania válido.');
+    }
+
+    var books = getZefaniaChildren(root, 'BIBLEBOOK');
+    if (!books.length) throw new Error('O XML Zefania não contém livros da Bíblia.');
+
+    var verses = [];
+    books.forEach(function (book, bookIndex) {
+      var bookNumber = parseInt(book.getAttribute('bnumber'), 10) || bookIndex + 1;
+      var bookName = book.getAttribute('bname') || book.getAttribute('bsname') ||
+        ZEFANIA_BOOK_NAMES[bookNumber - 1] || ('Livro ' + bookNumber);
+      getZefaniaChildren(book, 'CHAPTER').forEach(function (chapter, chapterIndex) {
+        var chapterNumber = parseInt(chapter.getAttribute('cnumber'), 10) || chapterIndex + 1;
+        getZefaniaChildren(chapter, 'VERS').forEach(function (verse, verseIndex) {
+          var text = String(verse.textContent || '').trim();
+          if (!text) return;
+          var verseNumber = parseInt(verse.getAttribute('vnumber'), 10) || verseIndex + 1;
+          verses.push({
+            book: bookName,
+            chapter: chapterNumber,
+            verse: verseNumber,
+            reference: bookName + ' ' + chapterNumber + ':' + verseNumber,
+            text: text
+          });
+        });
+      });
+    });
+    if (!verses.length) throw new Error('O XML Zefania não contém versículos.');
+    return verses;
+  }
+
+  function matchesBibleVerse(verse, query) {
+    var normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) return false;
+    return normalizeSearchText(verse.reference).indexOf(normalizedQuery) !== -1 ||
+      normalizeSearchText(verse.text).indexOf(normalizedQuery) !== -1;
+  }
+
   function matchesCatalogSong(song, query, byTitle, byContent) {
     var normalizedQuery = normalizeSearchText(query);
     if (!normalizedQuery) return false;
     return (byTitle && normalizeSearchText(song.title).indexOf(normalizedQuery) !== -1) ||
       (byContent && normalizeSearchText(song.searchContent).indexOf(normalizedQuery) !== -1);
+  }
+
+  function selectBibleVerseForPresentation(verse) {
+    var selectedIndex = bibleVerses.indexOf(verse);
+    if (selectedIndex < 0) {
+      throw new Error('O versículo selecionado não pertence à Bíblia carregada.');
+    }
+    strophes = bibleVerses.map(function (bibleVerse) {
+      return bibleVerse.reference + '\n' + bibleVerse.text;
+    });
+    currentIndex = selectedIndex;
+    blankPresentation = false;
+    biblePresentation = true;
+    presentationErrorMessage = '';
+    closeSearchPanel();
+    renderPresentation();
+  }
+
+  function renderBibleSearchMatches(verses, query) {
+    bibleSearchResults.replaceChildren();
+    var matches = verses.filter(function (verse) {
+      return matchesBibleVerse(verse, query);
+    });
+    var visibleMatches = matches.slice(0, 100);
+    visibleMatches.forEach(function (verse) {
+      var result = document.createElement('button');
+      result.type = 'button';
+      result.className = 'presentation-search-result';
+      var reference = document.createElement('span');
+      reference.textContent = verse.reference;
+      var text = document.createElement('small');
+      text.textContent = verse.text;
+      result.append(reference, text);
+      result.addEventListener('click', function () {
+        selectBibleVerseForPresentation(verse);
+      });
+      bibleSearchResults.appendChild(result);
+    });
+
+    if (!matches.length) {
+      var empty = document.createElement('p');
+      empty.className = 'presentation-search-empty';
+      empty.textContent = 'Nenhum versículo encontrado.';
+      bibleSearchResults.appendChild(empty);
+    }
+    return matches.length;
+  }
+
+  function updateBibleSearchResults() {
+    if (!bibleSearchInput || !searchPanelOpen || searchMode !== 'bible') return;
+    bibleSearchResults.replaceChildren();
+    if (!bibleVerses) {
+      bibleSearchStatus.textContent = 'Carregue um arquivo Zefania XML para pesquisar.';
+      return;
+    }
+    var query = bibleSearchInput.value;
+    if (!normalizeSearchText(query)) {
+      bibleSearchStatus.textContent = 'Digite uma palavra, nome de livro ou referência.';
+      return;
+    }
+    var count = renderBibleSearchMatches(bibleVerses, query);
+    bibleSearchStatus.textContent = count > 100
+      ? 'Exibindo 100 de ' + count + ' versículos encontrados.'
+      : '';
+  }
+
+  function openBibleSearchPresentation(alreadyLoaded) {
+    searchMode = 'bible';
+    function showBibleSearch() {
+      blankPresentation = true;
+      biblePresentation = false;
+      presentationErrorMessage = '';
+      strophes = [];
+      currentIndex = 0;
+      if (bibleSearchInput) bibleSearchInput.value = '';
+      openModal(true);
+    }
+
+    if (alreadyLoaded && bibleVerses) {
+      showBibleSearch();
+      return;
+    }
+    readStoredBible().then(function (record) {
+      if (!record || typeof record.xml !== 'string') {
+        openBibleUploadModal('');
+        return;
+      }
+      bibleVerses = parseZefaniaBible(record.xml);
+      showBibleSearch();
+    }).catch(function (error) {
+      console.error('Não foi possível carregar a Bíblia salva neste navegador.', error);
+      openBibleUploadModal('Não foi possível carregar a Bíblia salva: ' + error.message);
+    });
   }
 
   function getCatalogRootUrl() {
@@ -1126,7 +1520,9 @@
   }
 
   function openBlankSearchPresentation() {
+    searchMode = 'lyrics';
     blankPresentation = true;
+    biblePresentation = false;
     presentationErrorMessage = '';
     strophes = [];
     currentIndex = 0;
@@ -1403,6 +1799,23 @@
     });
   }
 
+  function getBibleChapterRange(index) {
+    var verse = bibleVerses[index];
+    var start = index;
+    var end = index;
+    while (start > 0) {
+      var previous = bibleVerses[start - 1];
+      if (previous.book !== verse.book || previous.chapter !== verse.chapter) break;
+      start -= 1;
+    }
+    while (end + 1 < bibleVerses.length) {
+      var next = bibleVerses[end + 1];
+      if (next.book !== verse.book || next.chapter !== verse.chapter) break;
+      end += 1;
+    }
+    return { start: start, end: end };
+  }
+
   function renderPresentation() {
     if (!stage) return;
     stage.classList.toggle('is-scroll', viewMode === 'scroll');
@@ -1421,9 +1834,16 @@
     currentIndex = Math.max(0, Math.min(currentIndex, strophes.length - 1));
 
     if (viewMode === 'scroll') {
+      var startIndex = 0;
+      var endIndex = strophes.length - 1;
+      if (biblePresentation) {
+        var chapterRange = getBibleChapterRange(currentIndex);
+        startIndex = chapterRange.start;
+        endIndex = chapterRange.end;
+      }
       var flow = document.createElement('div');
       flow.className = 'presentation-scroll-flow';
-      for (var i = 0; i < strophes.length; i++) {
+      for (var i = startIndex; i <= endIndex; i++) {
         var block = document.createElement('div');
         block.className = 'presentation-scroll-block';
         block.dataset.index = String(i);
@@ -1459,7 +1879,17 @@
     var next = Math.max(0, Math.min(index, strophes.length - 1));
     if (next === currentIndex) return;
     if (viewMode === 'scroll') {
+      var previousVerse = biblePresentation ? bibleVerses[currentIndex] : null;
       currentIndex = next;
+      if (biblePresentation) {
+        var nextVerse = bibleVerses[currentIndex];
+        if (previousVerse.book !== nextVerse.book || previousVerse.chapter !== nextVerse.chapter) {
+          renderPresentation();
+        } else {
+          focusScrollStrophe(!!smoothScroll);
+        }
+        return;
+      }
       focusScrollStrophe(!!smoothScroll);
       return;
     }
@@ -1531,6 +1961,7 @@
     strophes = [];
     currentIndex = 0;
     blankPresentation = false;
+    biblePresentation = false;
     presentationErrorMessage = '';
   }
 
@@ -1539,6 +1970,7 @@
     strophes = parsePresentableStrophes(cleanedRaw, title);
     currentIndex = 0;
     blankPresentation = false;
+    biblePresentation = false;
     presentationErrorMessage = '';
   }
 
@@ -1577,6 +2009,7 @@
           strophes = [];
           currentIndex = 0;
           blankPresentation = false;
+          biblePresentation = false;
           presentationErrorMessage = 'Não foi possível carregar a música.';
           openModal(false);
         } else if (searchStatus) {

@@ -35,6 +35,83 @@ def run_search_helpers(payload):
     return json.loads(result.stdout)
 
 
+def run_bible_search_helpers(payload):
+    source = PRESENTATION.read_text(encoding="utf-8")
+    helpers = [
+        _extract_function(source, "normalizeSearchText"),
+        _extract_function(source, "matchesBibleVerse"),
+    ]
+    script = "\n".join(
+        [
+            *helpers,
+            f"const input = {json.dumps(payload, ensure_ascii=False)};",
+            "const matches = input.verses.filter((verse) =>",
+            "  matchesBibleVerse(verse, input.query)",
+            ");",
+            "process.stdout.write(JSON.stringify(matches.map((verse) => verse.reference)));",
+        ]
+    )
+    result = subprocess.run(
+        ["node", "-e", script], check=True, capture_output=True, text=True
+    )
+    return json.loads(result.stdout)
+
+
+def run_bible_navigation(verses, selected_index, view_mode="slide"):
+    source = PRESENTATION.read_text(encoding="utf-8")
+    helpers = [
+        _extract_function(source, "selectBibleVerseForPresentation"),
+        _extract_function(source, "navigateToIndex"),
+        _extract_function(source, "goRelative"),
+    ]
+    script = "\n".join(
+        [
+            f"const bibleVerses = {json.dumps(verses, ensure_ascii=False)};",
+            "let strophes = [];",
+            "let currentIndex = 0;",
+            "let blankPresentation = true;",
+            "let biblePresentation = false;",
+            "let presentationErrorMessage = 'error';",
+            f"let viewMode = {json.dumps(view_mode)};",
+            "function closeSearchPanel() {}",
+            "let renderCount = 0;",
+            "let focusCount = 0;",
+            "function renderPresentation() { renderCount += 1; }",
+            "function focusScrollStrophe() { focusCount += 1; }",
+            *helpers,
+            f"selectBibleVerseForPresentation(bibleVerses[{selected_index}]);",
+            "goRelative(1);",
+            "process.stdout.write(JSON.stringify({",
+            "  currentIndex,",
+            "  verse: strophes[currentIndex],",
+            "  biblePresentation,",
+            "  renderCount,",
+            "  focusCount",
+            "}));",
+        ]
+    )
+    result = subprocess.run(
+        ["node", "-e", script], check=True, capture_output=True, text=True
+    )
+    return json.loads(result.stdout)
+
+
+def run_bible_chapter_range(verses, index):
+    source = PRESENTATION.read_text(encoding="utf-8")
+    helper = _extract_function(source, "getBibleChapterRange")
+    script = "\n".join(
+        [
+            f"const bibleVerses = {json.dumps(verses, ensure_ascii=False)};",
+            helper,
+            f"process.stdout.write(JSON.stringify(getBibleChapterRange({index})));",
+        ]
+    )
+    result = subprocess.run(
+        ["node", "-e", script], check=True, capture_output=True, text=True
+    )
+    return json.loads(result.stdout)
+
+
 def test_search_ignores_case_and_diacritics_in_selected_fields():
     songs = [
         {"title": "Coração Fiel", "searchContent": "Aleluia"},
@@ -58,6 +135,67 @@ def test_search_ignores_case_and_diacritics_in_selected_fields():
             "byContent": True,
         }
     ) == ["Outra Canção"]
+
+
+def test_bible_search_matches_passage_references_and_verse_text_without_diacritics():
+    verses = [
+        {
+            "reference": "João 3:16",
+            "text": "Porque Deus amou ao mundo de tal maneira.",
+        },
+        {"reference": "Salmos 23:1", "text": "O Senhor é o meu pastor."},
+    ]
+
+    assert run_bible_search_helpers(
+        {"verses": verses, "query": "JOAO 3:16"}
+    ) == ["João 3:16"]
+    assert run_bible_search_helpers(
+        {"verses": verses, "query": "senhor e o meu pastor"}
+    ) == ["Salmos 23:1"]
+    assert run_bible_search_helpers({"verses": verses, "query": ""}) == []
+
+
+def test_bible_navigation_advances_across_chapter_boundary():
+    verses = [
+        {"reference": "Gênesis 1:31", "text": "Fim do primeiro capítulo."},
+        {"reference": "Gênesis 2:1", "text": "Começo do segundo capítulo."},
+        {"reference": "Gênesis 2:2", "text": "Segundo versículo do capítulo."},
+    ]
+
+    assert run_bible_navigation(verses, selected_index=0) == {
+        "currentIndex": 1,
+        "verse": "Gênesis 2:1\nComeço do segundo capítulo.",
+        "biblePresentation": True,
+        "renderCount": 2,
+        "focusCount": 0,
+    }
+
+
+def test_bible_scroll_groups_verses_by_chapter_and_advances_between_chapters():
+    verses = [
+        {"reference": "Gênesis 1:1", "book": "Gênesis", "chapter": 1, "text": "Primeiro versículo."},
+        {"reference": "Gênesis 1:2", "book": "Gênesis", "chapter": 1, "text": "Último versículo."},
+        {"reference": "Gênesis 2:1", "book": "Gênesis", "chapter": 2, "text": "Início do capítulo seguinte."},
+        {"reference": "Gênesis 2:2", "book": "Gênesis", "chapter": 2, "text": "Versículo seguinte."},
+        {"reference": "Êxodo 1:1", "book": "Êxodo", "chapter": 1, "text": "Outro livro."},
+    ]
+
+    assert run_bible_chapter_range(verses, 2) == {"start": 2, "end": 3}
+    assert run_bible_chapter_range(verses, 4) == {"start": 4, "end": 4}
+    assert run_bible_navigation(verses, selected_index=1, view_mode="scroll") == {
+        "currentIndex": 2,
+        "verse": "Gênesis 2:1\nInício do capítulo seguinte.",
+        "biblePresentation": True,
+        "renderCount": 2,
+        "focusCount": 0,
+    }
+    assert run_bible_navigation(verses, selected_index=2, view_mode="scroll") == {
+        "currentIndex": 3,
+        "verse": "Gênesis 2:2\nVersículo seguinte.",
+        "biblePresentation": True,
+        "renderCount": 1,
+        "focusCount": 1,
+    }
 
 
 def test_search_returns_nothing_for_empty_query_or_no_selected_field():
