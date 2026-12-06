@@ -12,6 +12,7 @@
   var STORAGE_BG = 'catalog-presentation-bg';
   var STORAGE_FONT = 'catalog-presentation-font';
   var STORAGE_CLEAN_TOKENS_PREFIX = 'catalog-presentation-clean-tokens:';
+  var STORAGE_BIBLE_HISTORY = 'catalog-presentation-bible-history';
   var CATALOG_URL = '../catalogo.json';
 
   var MIN_FONT = 75;
@@ -28,7 +29,7 @@
   var CLEAN_REVIEW_CONFIRM = 'Salvar';
 
   var modeOn = false;
-  var viewMode = 'slide';
+  var viewMode = 'scroll';
   var bgDataUrl = '';
   var fontPercent = 100;
   var strophes = [];
@@ -55,6 +56,11 @@
   var bibleSearchStatus;
   var bibleSearchResults;
   var bibleReplaceBtn;
+  var bibleSearchHistory;
+  var bibleBooks = [];
+  var selectedBibleBook = null;
+  var selectedBibleChapter = null;
+  var bibleHistory = [];
   var cleanReviewState = null;
   var cleanLoading = false;
 
@@ -141,7 +147,7 @@
 
   function loadPreferences() {
     modeOn = readStorage(STORAGE_MODE, '0') === '1';
-    var view = readStorage(STORAGE_VIEW, 'slide');
+    var view = readStorage(STORAGE_VIEW, 'scroll');
     viewMode = view === 'scroll' ? 'scroll' : 'slide';
     bgDataUrl = readStorage(STORAGE_BG, '') || '';
     var font = parseInt(readStorage(STORAGE_FONT, '100'), 10);
@@ -975,11 +981,8 @@
     blankBtn.textContent = 'Tela vazia';
     blankBtn.addEventListener('click', function (event) {
       event.stopPropagation();
-      blankPresentation = true;
-      biblePresentation = false;
-      presentationErrorMessage = '';
-      strophes = [];
-      currentIndex = 0;
+      blankPresentation = !blankPresentation;
+      updateBlankButtonLabel();
       closeSearchPanel();
       renderPresentation();
     });
@@ -1016,10 +1019,6 @@
     searchBtn.setAttribute('aria-label', 'Abrir pesquisa de letras');
     searchBtn.addEventListener('click', function (event) {
       event.stopPropagation();
-      if (searchMode === 'bible') {
-        openBibleSearchPresentation(true);
-        return;
-      }
       setSearchPanelOpen(!searchPanelOpen);
     });
 
@@ -1106,7 +1105,15 @@
     bibleSearchInput.className = 'presentation-search-input';
     bibleSearchInput.placeholder = 'Pesquisar por palavra, livro ou referência';
     bibleSearchInput.setAttribute('aria-label', 'Pesquisar na Bíblia');
-    bibleSearchInput.addEventListener('input', updateBibleSearchResults);
+    bibleSearchInput.addEventListener('input', function () {
+      selectedBibleBook = null;
+      selectedBibleChapter = null;
+      updateBibleSearchResults();
+    });
+
+    bibleSearchHistory = document.createElement('div');
+    bibleSearchHistory.className = 'presentation-bible-history';
+    bibleSearchHistory.setAttribute('aria-label', 'Histórico de endereços bíblicos');
 
     bibleSearchStatus = document.createElement('p');
     bibleSearchStatus.className = 'presentation-search-status';
@@ -1127,9 +1134,16 @@
     var bibleSearchFields = document.createElement('div');
     bibleSearchFields.className = 'presentation-search-bible-fields';
     bibleSearchFields.hidden = true;
-    bibleSearchFields.append(bibleSearchInput, bibleSearchStatus, bibleSearchResults, bibleReplaceBtn);
+    bibleSearchFields.append(
+      bibleSearchHistory,
+      bibleSearchInput,
+      bibleSearchStatus,
+      bibleSearchResults,
+      bibleReplaceBtn
+    );
 
     searchPanel.append(lyricsSearchFields, bibleSearchFields);
+    renderBibleHistory();
   }
 
   function setSearchPanelOpen(open) {
@@ -1142,10 +1156,12 @@
     }
     if (searchBtn) {
       searchBtn.setAttribute('aria-expanded', searchPanelOpen ? 'true' : 'false');
-      searchBtn.title = searchMode === 'bible' ? 'Pesquisar na Bíblia' : 'Pesquisar letras';
+      searchBtn.title = searchPanelOpen
+        ? 'Fechar pesquisa'
+        : (searchMode === 'bible' ? 'Pesquisar na Bíblia' : 'Pesquisar letras');
       searchBtn.setAttribute('aria-label', searchMode === 'bible'
-        ? 'Abrir pesquisa na Bíblia'
-        : 'Abrir pesquisa de letras');
+        ? (searchPanelOpen ? 'Fechar pesquisa na Bíblia' : 'Abrir pesquisa na Bíblia')
+        : (searchPanelOpen ? 'Fechar pesquisa de letras' : 'Abrir pesquisa de letras'));
     }
     if (modalControls) modalControls.classList.toggle('is-open', searchPanelOpen);
     if (searchPanelOpen) {
@@ -1200,6 +1216,52 @@
     '2 Pedro', '1 João', '2 João', '3 João', 'Judas', 'Apocalipse'
   ];
 
+  var BIBLE_BOOK_ABBREVIATIONS = [
+    'Gn', 'Êx', 'Lv', 'Nm', 'Dt', 'Js', 'Jz', 'Rt', '1Sm', '2Sm',
+    '1Rs', '2Rs', '1Cr', '2Cr', 'Ed', 'Ne', 'Et', 'Jó', 'Sl', 'Pv',
+    'Ec', 'Ct', 'Is', 'Jr', 'Lm', 'Ez', 'Dn', 'Os', 'Jl', 'Am',
+    'Ob', 'Jn', 'Mq', 'Na', 'Hc', 'Sf', 'Ag', 'Zc', 'Ml', 'Mt',
+    'Mc', 'Lc', 'Jo', 'At', 'Rm', '1Co', '2Co', 'Gl', 'Ef', 'Fp',
+    'Cl', '1Ts', '2Ts', '1Tm', '2Tm', 'Tt', 'Fm', 'Hb', 'Tg', '1Pe',
+    '2Pe', '1Jo', '2Jo', '3Jo', 'Jd', 'Ap'
+  ];
+
+  function getBibleBookAbbreviation(bookName) {
+    var index = ZEFANIA_BOOK_NAMES.findIndex(function (name) {
+      return normalizeSearchText(name) === normalizeSearchText(bookName);
+    });
+    if (index >= 0) return BIBLE_BOOK_ABBREVIATIONS[index];
+    return String(bookName || '').split(/\s+/).map(function (part) {
+      return part.charAt(0);
+    }).join('');
+  }
+
+  function getBibleBooks(verses) {
+    var books = [];
+    verses.forEach(function (verse) {
+      var book = books.find(function (item) {
+        return normalizeSearchText(item.name) === normalizeSearchText(verse.book);
+      });
+      if (!book) {
+        book = {
+          name: verse.book,
+          abbreviation: getBibleBookAbbreviation(verse.book),
+          chapters: []
+        };
+        books.push(book);
+      }
+      var chapter = book.chapters.find(function (item) {
+        return item.number === verse.chapter;
+      });
+      if (!chapter) {
+        chapter = { number: verse.chapter, verses: [] };
+        book.chapters.push(chapter);
+      }
+      if (chapter.verses.indexOf(verse.verse) < 0) chapter.verses.push(verse.verse);
+    });
+    return books;
+  }
+
   function getZefaniaChildren(parent, name) {
     return Array.prototype.filter.call(parent.children || [], function (child) {
       return String(child.localName || child.nodeName).toUpperCase() === name;
@@ -1246,6 +1308,9 @@
     var normalizedQuery = normalizeSearchText(query);
     if (!normalizedQuery) return false;
     return normalizeSearchText(verse.reference).indexOf(normalizedQuery) !== -1 ||
+      normalizeSearchText(
+        getBibleBookAbbreviation(verse.book) + ' ' + verse.chapter + ':' + verse.verse
+      ).indexOf(normalizedQuery) !== -1 ||
       normalizeSearchText(verse.text).indexOf(normalizedQuery) !== -1;
   }
 
@@ -1266,10 +1331,186 @@
     });
     currentIndex = selectedIndex;
     blankPresentation = false;
+    updateBlankButtonLabel();
     biblePresentation = true;
     presentationErrorMessage = '';
+    selectedBibleBook = bibleBooks.find(function (book) {
+      return normalizeSearchText(book.name) === normalizeSearchText(verse.book);
+    }) || null;
+    selectedBibleChapter = verse.chapter;
+    if (bibleSearchInput) {
+      bibleSearchInput.value = verse.book + ' ' + verse.chapter + ':';
+    }
+    bibleHistory = [verse].concat(bibleHistory.filter(function (item) {
+      return item.reference !== verse.reference;
+    })).slice(0, 30);
+    persistBibleHistory();
+    renderBibleHistory();
     closeSearchPanel();
     renderPresentation();
+  }
+
+  function persistBibleHistory() {
+    var historySaved = writeStorage(STORAGE_BIBLE_HISTORY, JSON.stringify(bibleHistory.map(function (item) {
+      return item.reference;
+    })));
+    if (!historySaved) {
+      console.warn('Não foi possível salvar o histórico bíblico neste navegador.');
+    }
+  }
+
+  function updateBlankButtonLabel() {
+    if (!modal) return;
+    var blankBtn = modal.querySelector('.presentation-modal-blank');
+    if (blankBtn) blankBtn.textContent = blankPresentation ? 'Mostrar texto' : 'Tela vazia';
+    if (modalControls) modalControls.classList.toggle('is-blank', blankPresentation);
+  }
+
+  function formatBibleReference(verse) {
+    return getBibleBookAbbreviation(verse.book) + ' ' + verse.chapter + ':' + verse.verse;
+  }
+
+  function restoreBibleHistory(verses, storedReferences) {
+    var references;
+    try {
+      references = JSON.parse(storedReferences || '[]');
+    } catch (error) {
+      console.warn('Não foi possível restaurar o histórico bíblico salvo.', error);
+      return [];
+    }
+    if (!Array.isArray(references)) return [];
+    var history = [];
+    references.forEach(function (reference) {
+      if (typeof reference !== 'string') return;
+      var verse = verses.find(function (item) {
+        return item.reference === reference;
+      });
+      if (verse && !history.some(function (item) {
+        return item.reference === reference;
+      })) {
+        history.push(verse);
+      }
+    });
+    return history.slice(0, 30);
+  }
+
+  function renderBibleHistory() {
+    if (!bibleSearchHistory) return;
+    bibleSearchHistory.replaceChildren();
+    if (!bibleHistory.length) return;
+    var heading = document.createElement('span');
+    heading.className = 'presentation-bible-history-heading';
+    heading.textContent = 'Histórico';
+    bibleSearchHistory.appendChild(heading);
+    var items = document.createElement('div');
+    items.className = 'presentation-bible-history-items';
+    bibleHistory.forEach(function (verse) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'presentation-search-result presentation-bible-history-item';
+      button.textContent = formatBibleReference(verse);
+      button.title = verse.reference;
+      button.addEventListener('click', function () {
+        selectBibleVerseForPresentation(verse);
+      });
+      items.appendChild(button);
+    });
+    bibleSearchHistory.appendChild(items);
+  }
+
+  function renderBibleNumberGrid(numbers, label, onSelect, onBack) {
+    var heading = document.createElement('p');
+    heading.className = 'presentation-bible-picker-heading';
+    var title = document.createElement('span');
+    title.textContent = label;
+    heading.appendChild(title);
+    if (onBack) {
+      var backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'presentation-bible-picker-back';
+      backBtn.textContent = '← Capítulos';
+      backBtn.setAttribute('aria-label', 'Voltar para selecionar outro capítulo');
+      backBtn.addEventListener('click', onBack);
+      heading.appendChild(backBtn);
+    }
+    bibleSearchResults.appendChild(heading);
+    var grid = document.createElement('div');
+    grid.className = 'presentation-bible-number-grid';
+    numbers.forEach(function (number) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'presentation-bible-number';
+      button.textContent = String(number);
+      button.addEventListener('click', function () {
+        onSelect(number);
+      });
+      grid.appendChild(button);
+    });
+    bibleSearchResults.appendChild(grid);
+  }
+
+  function renderBibleBookPicker(query) {
+    bibleSearchResults.replaceChildren();
+    if (selectedBibleBook && selectedBibleChapter !== null) {
+      var chapter = selectedBibleBook.chapters.find(function (item) {
+        return item.number === selectedBibleChapter;
+      });
+      if (chapter) {
+        renderBibleNumberGrid(
+          chapter.verses,
+          selectedBibleBook.name + ' ' + chapter.number,
+          function (verseNumber) {
+            var verse = bibleVerses.find(function (item) {
+              return normalizeSearchText(item.book) === normalizeSearchText(selectedBibleBook.name) &&
+                item.chapter === selectedBibleChapter && item.verse === verseNumber;
+            });
+            if (verse) selectBibleVerseForPresentation(verse);
+          },
+          function () {
+            selectedBibleChapter = null;
+            bibleSearchInput.value = selectedBibleBook.name;
+            renderBibleBookPicker('');
+          }
+        );
+        return;
+      }
+    }
+
+    if (selectedBibleBook) {
+      renderBibleNumberGrid(
+        selectedBibleBook.chapters.map(function (chapter) { return chapter.number; }),
+        'Capítulos de ' + selectedBibleBook.name,
+        function (chapterNumber) {
+          selectedBibleChapter = chapterNumber;
+          bibleSearchInput.value = selectedBibleBook.name + ' ' + chapterNumber + ':';
+          renderBibleBookPicker('');
+        }
+      );
+      return;
+    }
+
+    var normalizedQuery = normalizeSearchText(query);
+    var matches = bibleBooks.filter(function (book) {
+      return normalizeSearchText(book.name).indexOf(normalizedQuery) === 0 ||
+        normalizeSearchText(book.abbreviation).indexOf(normalizedQuery) === 0;
+    });
+    matches.forEach(function (book) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'presentation-search-result';
+      button.textContent = book.name + ' (' + book.abbreviation + ')';
+      button.addEventListener('click', function () {
+        selectedBibleBook = book;
+        selectedBibleChapter = null;
+        bibleSearchInput.value = book.name;
+        bibleSearchStatus.textContent = '';
+        renderBibleBookPicker('');
+      });
+      bibleSearchResults.appendChild(button);
+    });
+    bibleSearchStatus.textContent = matches.length
+      ? 'Selecione um livro para ver os capítulos.'
+      : '';
   }
 
   function renderBibleSearchMatches(verses, query) {
@@ -1314,6 +1555,27 @@
       bibleSearchStatus.textContent = 'Digite uma palavra, nome de livro ou referência.';
       return;
     }
+    if (selectedBibleBook && selectedBibleChapter !== null &&
+        normalizeSearchText(query) === normalizeSearchText(
+          selectedBibleBook.name + ' ' + selectedBibleChapter + ':'
+        )) {
+      renderBibleBookPicker(query);
+      return;
+    }
+    if (selectedBibleBook && normalizeSearchText(query) === normalizeSearchText(selectedBibleBook.name)) {
+      renderBibleBookPicker(query);
+      return;
+    }
+    if (/^[^\d:]+$/.test(query.trim()) && normalizeSearchText(query).length >= 2) {
+      var matchingBooks = bibleBooks.filter(function (book) {
+        return normalizeSearchText(book.name).indexOf(normalizeSearchText(query)) === 0 ||
+          normalizeSearchText(book.abbreviation).indexOf(normalizeSearchText(query)) === 0;
+      });
+      if (matchingBooks.length) {
+        renderBibleBookPicker(query);
+        return;
+      }
+    }
     var count = renderBibleSearchMatches(bibleVerses, query);
     bibleSearchStatus.textContent = count > 100
       ? 'Exibindo 100 de ' + count + ' versículos encontrados.'
@@ -1328,7 +1590,15 @@
       presentationErrorMessage = '';
       strophes = [];
       currentIndex = 0;
+      bibleBooks = getBibleBooks(bibleVerses);
+      selectedBibleBook = null;
+      selectedBibleChapter = null;
+      bibleHistory = restoreBibleHistory(
+        bibleVerses,
+        readStorage(STORAGE_BIBLE_HISTORY, '[]')
+      );
       if (bibleSearchInput) bibleSearchInput.value = '';
+      renderBibleHistory();
       openModal(true);
     }
 
@@ -1342,6 +1612,7 @@
         return;
       }
       bibleVerses = parseZefaniaBible(record.xml);
+      bibleBooks = getBibleBooks(bibleVerses);
       showBibleSearch();
     }).catch(function (error) {
       console.error('Não foi possível carregar a Bíblia salva neste navegador.', error);
@@ -1943,6 +2214,7 @@
     document.body.style.overflow = 'hidden';
     digitBuffer = '';
     updateDigitHint();
+    updateBlankButtonLabel();
     renderPresentation();
     requestFullscreenBestEffort();
     if (openSearch) setSearchPanelOpen(true);
@@ -2050,6 +2322,10 @@
 
     if (key === 'Escape') {
       event.preventDefault();
+      if (searchPanelOpen) {
+        closeSearchPanel();
+        return;
+      }
       digitBuffer = '';
       updateDigitHint();
       closeModal();

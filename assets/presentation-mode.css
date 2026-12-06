@@ -268,6 +268,13 @@
     display: none !important;
 }
 
+.presentation-search-bible-fields {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
 body.presentation-mode-on {
     background:
         radial-gradient(ellipse at top, rgba(198, 40, 40, .18), transparent 55%),
@@ -430,7 +437,8 @@ body.presentation-mode-on .hymn-item {
     display: none;
 }
 
-.presentation-modal-controls.is-open .presentation-modal-blank {
+.presentation-modal-controls.is-open .presentation-modal-blank,
+.presentation-modal-controls.is-blank .presentation-modal-blank {
     display: inline-block;
 }
 
@@ -553,6 +561,95 @@ body.presentation-mode-on .hymn-item {
     gap: 4px;
     min-height: 0;
     overflow: auto;
+    scrollbar-color: #596170 #171a20;
+    scrollbar-width: thin;
+}
+
+.presentation-bible-history {
+    flex: 0 0 auto;
+    margin-bottom: 8px;
+}
+
+.presentation-bible-history:empty {
+    display: none;
+}
+
+.presentation-bible-history-heading,
+.presentation-bible-picker-heading {
+    display: block;
+    margin: 0 0 5px;
+    color: #b7bfcc;
+    font-size: 12px;
+}
+
+.presentation-bible-picker-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.presentation-bible-picker-back {
+    flex: 0 0 auto;
+    border: 1px solid #596170;
+    border-radius: 5px;
+    padding: 4px 7px;
+    background: #272c35;
+    color: #d7dde6;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+}
+
+.presentation-bible-picker-back:hover,
+.presentation-bible-picker-back:focus-visible {
+    background: #39414e;
+}
+
+.presentation-bible-history-items {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-color: #596170 #171a20;
+    scrollbar-width: thin;
+}
+
+.presentation-search-result.presentation-bible-history-item {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.presentation-bible-number-grid {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+    gap: 5px;
+    max-height: 190px;
+    overflow-y: auto;
+    scrollbar-color: #596170 #171a20;
+    scrollbar-width: thin;
+}
+
+.presentation-bible-number {
+    min-height: 36px;
+    border: 0;
+    border-radius: 5px;
+    background: #272c35;
+    color: #f2f4f7;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+}
+
+.presentation-bible-number:hover,
+.presentation-bible-number:focus-visible {
+    background: #39414e;
 }
 
 .presentation-search-result {
