@@ -5,12 +5,16 @@
 
   var scriptEl = document.currentScript;
   var scriptUrl = (scriptEl && scriptEl.src) || '';
+  var DEFAULT_BG_URL = scriptUrl ? new URL('fundo-apresentacao.jpeg', scriptUrl).href : '';
   var CHORD_REGEX = /[A-G][#b]?(?:m|min|maj|dim|aug|sus|add|°)?[0-9]*(?:M)?(?:\/([A-G][#b]?))?/g;
 
   var STORAGE_MODE = 'catalog-presentation-mode';
   var STORAGE_VIEW = 'catalog-presentation-view';
   var STORAGE_BG = 'catalog-presentation-bg';
+  var STORAGE_BG_DISABLED = 'catalog-presentation-bg-disabled';
   var STORAGE_FONT = 'catalog-presentation-font';
+  var STORAGE_HIGHLIGHT_COLOR = 'catalog-presentation-highlight-color';
+  var STORAGE_HIGHLIGHT_OPACITY = 'catalog-presentation-highlight-opacity';
   var STORAGE_CLEAN_TOKENS_PREFIX = 'catalog-presentation-clean-tokens:';
   var STORAGE_BIBLE_HISTORY = 'catalog-presentation-bible-history';
   var CATALOG_URL = '../catalogo.json';
@@ -31,6 +35,9 @@
   var modeOn = false;
   var viewMode = 'scroll';
   var bgDataUrl = '';
+  var bgDisabled = false;
+  var highlightColor = '#000000';
+  var highlightOpacity = 60;
   var fontPercent = 100;
   var strophes = [];
   var currentIndex = 0;
@@ -68,6 +75,12 @@
   var prefsRow;
   var bgBtn;
   var bgInput;
+  var bgHighlightColorInput;
+  var bgHighlightOpacityInput;
+  var bgHighlightOpacityValue;
+  var bgHighlightStatus;
+  var bgPreviewStage;
+  var bgPreviewText;
   var bgPickerModal;
   var scrollBtn;
   var slideBtn;
@@ -150,6 +163,13 @@
     var view = readStorage(STORAGE_VIEW, 'scroll');
     viewMode = view === 'scroll' ? 'scroll' : 'slide';
     bgDataUrl = readStorage(STORAGE_BG, '') || '';
+    bgDisabled = readStorage(STORAGE_BG_DISABLED, '0') === '1';
+    var storedHighlightColor = readStorage(STORAGE_HIGHLIGHT_COLOR, '#000000');
+    highlightColor = /^#[0-9a-f]{6}$/i.test(storedHighlightColor) ? storedHighlightColor : '#000000';
+    var storedHighlightOpacity = parseInt(readStorage(STORAGE_HIGHLIGHT_OPACITY, '60'), 10);
+    highlightOpacity = isFinite(storedHighlightOpacity)
+      ? Math.max(0, Math.min(100, storedHighlightOpacity))
+      : 60;
     var font = parseInt(readStorage(STORAGE_FONT, '100'), 10);
     fontPercent = isFinite(font) ? Math.max(MIN_FONT, Math.min(MAX_FONT, font)) : 100;
   }
@@ -171,6 +191,8 @@
 
   function saveBackground(dataUrl) {
     bgDataUrl = dataUrl || '';
+    bgDisabled = false;
+    try { window.localStorage.removeItem(STORAGE_BG_DISABLED); } catch (err) { /* ignore */ }
     if (!bgDataUrl) {
       try { window.localStorage.removeItem(STORAGE_BG); } catch (err) { /* ignore */ }
       return true;
@@ -185,10 +207,38 @@
     return true;
   }
 
-  function showBgWarning() {
+  function applyHighlightBackground() {
+    var match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(highlightColor);
+    if (!match) return;
+    var background = 'rgba(' +
+      parseInt(match[1], 16) + ', ' +
+      parseInt(match[2], 16) + ', ' +
+      parseInt(match[3], 16) + ', ' +
+      (highlightOpacity / 100) + ')';
+    if (modal) modal.style.setProperty('--presentation-highlight-background', background);
+    if (bgPreviewStage) {
+      bgPreviewStage.style.setProperty('--presentation-highlight-background', background);
+    }
+    if (bgHighlightColorInput) bgHighlightColorInput.value = highlightColor;
+    if (bgHighlightOpacityInput) bgHighlightOpacityInput.value = String(highlightOpacity);
+    if (bgHighlightOpacityValue) bgHighlightOpacityValue.textContent = highlightOpacity + '%';
+  }
+
+  function saveHighlightPreferences() {
+    var colorSaved = writeStorage(STORAGE_HIGHLIGHT_COLOR, highlightColor);
+    var opacitySaved = writeStorage(STORAGE_HIGHLIGHT_OPACITY, String(highlightOpacity));
+    applyHighlightBackground();
+    if (bgHighlightStatus) {
+      bgHighlightStatus.textContent = colorSaved && opacitySaved
+        ? 'Preferências salvas neste navegador.'
+        : 'Não foi possível salvar as preferências neste navegador.';
+    }
+  }
+
+  function showBgWarning(message) {
     if (!bgWarning) return;
     bgWarning.hidden = false;
-    bgWarning.textContent = 'Fundo não pôde ser salvo; usando preto.';
+    bgWarning.textContent = message || 'Fundo personalizado não pôde ser salvo; usando o fundo padrão.';
     window.setTimeout(function () {
       if (bgWarning) bgWarning.hidden = true;
     }, 3200);
@@ -713,11 +763,11 @@
 
     var title = document.createElement('h2');
     title.id = 'presentation-bg-picker-title';
-    title.textContent = 'Imagem de fundo';
+    title.textContent = 'Fundo da apresentação';
 
     var hint = document.createElement('p');
     hint.className = 'presentation-bg-picker-hint';
-    hint.textContent = 'Escolha uma imagem para o fundo da apresentação.';
+    hint.textContent = 'Ajuste a imagem e o destaque da letra.';
 
     bgInput = document.createElement('input');
     bgInput.type = 'file';
@@ -726,6 +776,55 @@
     bgInput.setAttribute('aria-label', 'Escolher imagem de fundo');
     bgInput.addEventListener('change', onBackgroundPicked);
 
+    bgPreviewStage = document.createElement('div');
+    bgPreviewStage.className = 'presentation-bg-picker-preview-stage';
+    bgPreviewStage.setAttribute('aria-label', 'Prévia da letra');
+    bgPreviewText = document.createElement('div');
+    bgPreviewText.className = 'presentation-slide presentation-bg-picker-preview-text';
+    bgPreviewText.textContent = 'Prévia da apresentação\nA letra ficará assim.';
+    bgPreviewStage.appendChild(bgPreviewText);
+
+    var highlightSettings = document.createElement('div');
+    highlightSettings.className = 'presentation-bg-picker-highlight-settings';
+
+    var colorLabel = document.createElement('label');
+    colorLabel.className = 'presentation-bg-picker-setting';
+    colorLabel.textContent = 'Cor do fundo da letra';
+    bgHighlightColorInput = document.createElement('input');
+    bgHighlightColorInput.type = 'color';
+    bgHighlightColorInput.value = highlightColor;
+    bgHighlightColorInput.setAttribute('aria-label', 'Cor do fundo da letra');
+    bgHighlightColorInput.addEventListener('input', function () {
+      highlightColor = bgHighlightColorInput.value;
+      saveHighlightPreferences();
+    });
+    colorLabel.appendChild(bgHighlightColorInput);
+
+    var opacityLabel = document.createElement('label');
+    opacityLabel.className = 'presentation-bg-picker-setting';
+    opacityLabel.appendChild(document.createTextNode('Opacidade do fundo '));
+    bgHighlightOpacityValue = document.createElement('output');
+    bgHighlightOpacityValue.textContent = highlightOpacity + '%';
+    opacityLabel.appendChild(bgHighlightOpacityValue);
+    bgHighlightOpacityInput = document.createElement('input');
+    bgHighlightOpacityInput.type = 'range';
+    bgHighlightOpacityInput.min = '0';
+    bgHighlightOpacityInput.max = '100';
+    bgHighlightOpacityInput.step = '1';
+    bgHighlightOpacityInput.value = String(highlightOpacity);
+    bgHighlightOpacityInput.setAttribute('aria-label', 'Opacidade do fundo da letra');
+    bgHighlightOpacityInput.addEventListener('input', function () {
+      highlightOpacity = parseInt(bgHighlightOpacityInput.value, 10);
+      saveHighlightPreferences();
+    });
+    opacityLabel.appendChild(bgHighlightOpacityInput);
+    highlightSettings.append(colorLabel, opacityLabel);
+
+    bgHighlightStatus = document.createElement('p');
+    bgHighlightStatus.className = 'presentation-bg-picker-status';
+    bgHighlightStatus.setAttribute('role', 'status');
+    bgHighlightStatus.setAttribute('aria-live', 'polite');
+
     var actions = document.createElement('div');
     actions.className = 'presentation-bg-picker-actions';
     var clearBtn = document.createElement('button');
@@ -733,13 +832,17 @@
     clearBtn.className = 'presentation-bg-picker-clear';
     clearBtn.textContent = 'Sem fundo';
     clearBtn.addEventListener('click', clearBackground);
+    var defaultBtn = document.createElement('button');
+    defaultBtn.type = 'button';
+    defaultBtn.textContent = 'Restaurar padrão';
+    defaultBtn.addEventListener('click', useDefaultBackground);
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.textContent = 'Fechar';
     closeBtn.addEventListener('click', closeBgPickerModal);
-    actions.append(clearBtn, closeBtn);
+    actions.append(clearBtn, defaultBtn, closeBtn);
 
-    dialog.append(title, hint, bgInput, actions);
+    dialog.append(title, hint, bgPreviewStage, highlightSettings, bgHighlightStatus, bgInput, actions);
     bgPickerModal.appendChild(dialog);
     bgPickerModal.addEventListener('click', function (event) {
       if (event.target === bgPickerModal) closeBgPickerModal();
@@ -749,6 +852,10 @@
 
   function openBgPickerModal() {
     if (!bgPickerModal) createBgPickerModal();
+    bgPreviewText.textContent = strophes[currentIndex] || 'Prévia da apresentação\nA letra ficará assim.';
+    applyModalBackground();
+    applyHighlightBackground();
+    bgHighlightStatus.textContent = '';
     bgPickerModal.hidden = false;
   }
 
@@ -919,7 +1026,22 @@
 
   function clearBackground() {
     if (bgInput) bgInput.value = '';
-    saveBackground('');
+    bgDataUrl = '';
+    try { window.localStorage.removeItem(STORAGE_BG); } catch (err) { /* ignore */ }
+    bgDisabled = true;
+    if (!writeStorage(STORAGE_BG_DISABLED, '1')) {
+      showBgWarning('Não foi possível salvar a preferência de fundo neste navegador.');
+    }
+    applyModalBackground();
+    closeBgPickerModal();
+  }
+
+  function useDefaultBackground() {
+    if (bgInput) bgInput.value = '';
+    bgDataUrl = '';
+    try { window.localStorage.removeItem(STORAGE_BG); } catch (err) { /* ignore */ }
+    bgDisabled = false;
+    try { window.localStorage.removeItem(STORAGE_BG_DISABLED); } catch (err) { /* ignore */ }
     applyModalBackground();
     closeBgPickerModal();
   }
@@ -1910,12 +2032,12 @@
   }
 
   function applyModalBackground() {
-    if (!modalBg) return;
-    if (bgDataUrl) {
-      modalBg.style.backgroundImage = 'url("' + bgDataUrl.replace(/"/g, '\\"') + '")';
-    } else {
-      modalBg.style.backgroundImage = 'none';
-    }
+    var backgroundUrl = bgDataUrl || (bgDisabled ? '' : DEFAULT_BG_URL);
+    var backgroundImage = backgroundUrl
+      ? 'url("' + backgroundUrl.replace(/"/g, '\\"') + '")'
+      : 'none';
+    if (modalBg) modalBg.style.backgroundImage = backgroundImage;
+    if (bgPreviewStage) bgPreviewStage.style.backgroundImage = backgroundImage;
   }
 
   function normalizeTitle(text) {
@@ -2209,6 +2331,7 @@
   function openModal(openSearch) {
     if (!modal) createModal();
     applyModalBackground();
+    applyHighlightBackground();
     modal.hidden = false;
     modalOpen = true;
     document.body.style.overflow = 'hidden';

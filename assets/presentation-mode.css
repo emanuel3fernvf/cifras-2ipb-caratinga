@@ -133,12 +133,15 @@
 }
 
 .presentation-bg-picker-dialog {
-    width: min(100%, 360px);
+    width: min(100%, 520px);
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+    border: 1px solid rgba(255, 224, 130, .4);
     border-radius: 10px;
     padding: 18px 16px 14px;
-    background: #fff;
-    color: #222;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+    background: rgba(0, 0, 0, .94);
+    color: #fff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
 }
 
 .presentation-bg-picker-dialog h2 {
@@ -148,16 +151,109 @@
 
 .presentation-bg-picker-hint {
     margin: 0 0 14px;
-    color: #555;
+    color: #d7dde6;
     font-size: 13px;
 }
 
-.presentation-bg-picker-input {
+.presentation-bg-picker-preview-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 170px;
+    margin-bottom: 16px;
+    padding: 12px;
+    overflow: hidden;
+    border-radius: 6px;
+    background-color: #000;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+}
+
+.presentation-bg-picker-preview-text {
+    max-height: 170px;
+    font-size: clamp(16px, 4vw, 25px);
+}
+
+.presentation-bg-picker-highlight-settings {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 14px;
+    margin-bottom: 8px;
+}
+
+.presentation-bg-picker-setting {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    color: #f2f4f7;
+    font-size: 13px;
+}
+
+.presentation-bg-picker-setting input[type="color"] {
+    width: 52px;
+    height: 34px;
+    border: 1px solid rgba(255, 255, 255, .4);
+    border-radius: 6px;
+    padding: 2px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.presentation-bg-picker-setting input[type="range"] {
+    width: 100%;
+    accent-color: #ffe082;
+}
+
+.presentation-bg-picker-status {
+    min-height: 1.2em;
+    margin: 0 0 10px;
+    color: #d7dde6;
+    font-size: 12px;
+}
+
+.presentation-bg-picker-input,
+.presentation-bible-file-label input[type="file"] {
     display: block;
     width: 100%;
     margin: 0 0 14px;
+    border: 1px dashed rgba(255, 224, 130, .55);
+    border-radius: 8px;
+    padding: 9px;
+    background: rgba(255, 255, 255, .06);
+    color: #f2f4f7;
     font: inherit;
     font-size: 13px;
+}
+
+.presentation-bg-picker-input::file-selector-button,
+.presentation-bible-file-label input[type="file"]::file-selector-button,
+.presentation-bg-picker-input::-webkit-file-upload-button,
+.presentation-bible-file-label input[type="file"]::-webkit-file-upload-button {
+    margin-right: 12px;
+    border: 1px solid rgba(255, 224, 130, .7);
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #ffe082;
+    color: #1a1d24;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+    transition: background-color .15s ease;
+}
+
+.presentation-bg-picker-input::file-selector-button:hover,
+.presentation-bible-file-label input[type="file"]::file-selector-button:hover,
+.presentation-bg-picker-input::-webkit-file-upload-button:hover,
+.presentation-bible-file-label input[type="file"]::-webkit-file-upload-button:hover {
+    background: #ffca4b;
+}
+
+.presentation-bg-picker-input:focus-visible,
+.presentation-bible-file-label input[type="file"]:focus-visible {
+    outline: 2px solid #ffe082;
+    outline-offset: 3px;
 }
 
 .presentation-bg-picker-actions {
@@ -171,8 +267,8 @@
     border: 1px solid #c5cad3;
     border-radius: 6px;
     padding: 8px 14px;
-    background: #f5f6f8;
-    color: #222;
+    background: rgba(0, 0, 0, .45);
+    color: #fff;
     cursor: pointer;
     font: inherit;
     font-size: 13px;
@@ -180,9 +276,9 @@
 
 .presentation-bg-picker-actions .presentation-bg-picker-clear {
     margin-right: auto;
-    border-color: #c62828;
-    background: #fff5f5;
-    color: #b71c1c;
+    border-color: rgba(255, 255, 255, .45);
+    background: rgba(0, 0, 0, .45);
+    color: #fff;
 }
 
 .presentation-bible-modal {
@@ -193,7 +289,7 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(0, 0, 0, .6);
+    background: rgba(0, 0, 0, .55);
 }
 
 .presentation-bible-modal[hidden] {
@@ -201,12 +297,15 @@
 }
 
 .presentation-bible-dialog {
-    width: min(100%, 440px);
+    width: min(100%, 520px);
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+    border: 1px solid rgba(255, 224, 130, .4);
     border-radius: 10px;
     padding: 18px 16px 14px;
-    background: #fff;
-    color: #222;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, .3);
+    background: rgba(0, 0, 0, .94);
+    color: #fff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
 }
 
 .presentation-bible-dialog h2 {
@@ -215,7 +314,7 @@
 }
 
 .presentation-bible-dialog p {
-    color: #555;
+    color: #d7dde6;
     font-size: 13px;
     line-height: 1.5;
 }
@@ -223,15 +322,13 @@
 .presentation-bible-file-label {
     display: block;
     margin: 14px 0;
+    color: #f2f4f7;
     font-size: 13px;
     font-weight: 600;
 }
 
-.presentation-bible-file-label input {
-    display: block;
-    width: 100%;
+.presentation-bible-file-label input[type="file"] {
     margin-top: 6px;
-    font: inherit;
 }
 
 .presentation-bible-upload-status {
@@ -246,11 +343,11 @@
 
 .presentation-bible-actions button,
 .presentation-bible-replace {
-    border: 1px solid #c5cad3;
+    border: 1px solid rgba(255, 255, 255, .45);
     border-radius: 6px;
     padding: 8px 12px;
-    background: #f5f6f8;
-    color: #222;
+    background: rgba(0, 0, 0, .45);
+    color: #fff;
     cursor: pointer;
     font: inherit;
     font-size: 13px;
@@ -697,6 +794,12 @@ body.presentation-mode-on .hymn-item {
     -webkit-overflow-scrolling: touch;
 }
 
+.presentation-stage:not(.is-scroll) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .presentation-slide,
 .presentation-scroll-block {
     color: #fff;
@@ -723,9 +826,14 @@ body.presentation-mode-on .hymn-item {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    height: 100%;
+    width: fit-content;
+    max-width: 100%;
+    max-height: 100%;
     margin: 0;
+    border: 2px solid rgba(255, 224, 130, .55);
+    border-radius: 6px;
+    padding: 8px;
+    background-color: var(--presentation-highlight-background, rgba(0, 0, 0, .22));
     box-sizing: border-box;
 }
 
@@ -752,7 +860,7 @@ body.presentation-mode-on .hymn-item {
 .presentation-scroll-block.is-current {
     opacity: 1;
     border-color: rgba(255, 224, 130, .55);
-    background-color: rgba(0, 0, 0, .22);
+    background-color: var(--presentation-highlight-background, rgba(0, 0, 0, .22));
 }
 
 .presentation-empty {
