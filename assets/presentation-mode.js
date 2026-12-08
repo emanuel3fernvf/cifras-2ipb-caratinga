@@ -2496,7 +2496,11 @@
 
   function onFullscreenChange() {
     if (!modalOpen) return;
-    if (!document.fullscreenElement) closeModal(false);
+    if (!document.fullscreenElement) {
+      var remoteEvent = new CustomEvent('presentationRemoteFullscreenExit');
+      window.dispatchEvent(remoteEvent);
+      if (!remoteEvent.defaultPrevented) closeModal(false);
+    }
   }
 
   function init() {
@@ -2514,6 +2518,39 @@
     if (content) content.addEventListener('click', onContentClick);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('presentationRemoteCommand', function (event) {
+      var command = event.detail || {};
+      if (command.action === 'song') {
+        setPresentationSong(command.raw || '', command.title || '', loadCleanTokenCorrections());
+        blankPresentation = false;
+        renderPresentation();
+        if (!modalOpen) openModal(false);
+      } else if (command.action === 'bible') {
+        strophes = String(command.raw || '').split(/\n\s*\n/).filter(function (block) {
+          return block.trim();
+        });
+        if (!strophes.length) strophes = [String(command.raw || '')];
+        currentIndex = 0;
+        blankPresentation = false;
+        biblePresentation = true;
+        presentationErrorMessage = '';
+        renderPresentation();
+        if (!modalOpen) openModal(false);
+      } else if (command.action === 'prev') {
+        goRelative(-1);
+      } else if (command.action === 'next') {
+        goRelative(1);
+      } else if (command.action === 'blank') {
+        blankPresentation = !!command.value;
+        renderPresentation();
+      }
+    });
+    window.addEventListener('presentationRemoteControlled', function (event) {
+      var active = !!(event.detail && event.detail.active);
+      if (modalControls) modalControls.hidden = active;
+      var esc = modal && modal.querySelector('.presentation-modal-esc');
+      if (esc) esc.hidden = active;
+    });
   }
 
   if (document.readyState === 'loading') {

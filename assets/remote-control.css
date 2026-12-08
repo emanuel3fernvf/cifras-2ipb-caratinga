@@ -1,0 +1,76 @@
+.remote-control-status {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4600;
+  max-width: min(360px, calc(100vw - 24px));
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(20,24,31,.94);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0,0,0,.35);
+  font: 13px/1.35 Arial, sans-serif;
+}
+.remote-control-status button { margin-left: 8px; }
+.remote-control-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 4700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0,0,0,.72);
+  color: #fff;
+  font: 14px/1.4 Arial, sans-serif;
+}
+.remote-control-modal[hidden] { display: none; }
+.remote-control-dialog {
+  width: min(680px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 12px;
+  padding: 18px;
+  background: #171b22;
+}
+.remote-control-dialog h2 { margin-top: 0; }
+.remote-control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.remote-control-dialog input,
+.remote-control-dialog select,
+.remote-control-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #667085;
+  border-radius: 7px;
+  padding: 9px;
+  background: #0f1319;
+  color: #fff;
+}
+.remote-control-dialog textarea { min-height: 100px; }
+.remote-control-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.remote-control-actions button,
+.remote-control-dialog button {
+  border: 1px solid #7a8492;
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: #303844;
+  color: #fff;
+  cursor: pointer;
+}
+.remote-control-results { max-height: 180px; overflow: auto; }
+.remote-control-result { display: block; width: 100%; text-align: left; margin: 4px 0; }
+.remote-qr-reader { display: grid; gap: 8px; margin: 12px 0; }
+.remote-qr-file-label { display: inline-flex; align-items: center; gap: 8px; width: fit-content; cursor: pointer; }
+.remote-qr-file-label input { max-width: 240px; padding: 5px; }
+.remote-qr-reader video { width: min(100%, 360px); max-height: 260px; background: #000; }
+.remote-qr-reader p { margin: 0; color: #d7dde6; font-size: 13px; }
+.remote-control-qr { min-height: 220px; display: flex; align-items: center; justify-content: center; }
+.remote-control-qr canvas,
+.remote-control-qr img { max-width: 220px; }
+.remote-control-status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #9aa3af; }
+.remote-control-status-dot.connected { background: #35b76a; }
+.remote-control-status-dot.connecting { background: #e4b95c; }
+.remote-control-status-dot.disconnected { background: #dc6262; }
+@media (max-width: 620px) { .remote-control-grid { grid-template-columns: 1fr; } }
