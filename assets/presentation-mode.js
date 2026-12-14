@@ -92,6 +92,8 @@
   var modalControls;
   var searchBtn;
   var searchPanel;
+  var remoteSearchFields;
+  var searchTabButtons = {};
   var searchInput;
   var searchByTitleInput;
   var searchByContentInput;
@@ -115,6 +117,7 @@
     } catch (err) {
       link.href = scriptUrl.replace(/presentation-mode\.js(?:\?.*)?$/i, 'presentation-mode.css');
     }
+
     document.head.appendChild(link);
   }
 
@@ -1153,6 +1156,7 @@
     stage.addEventListener('touchstart', onStageTouchStart, { passive: true });
     stage.addEventListener('touchmove', onStageTouchMove, { passive: true });
     stage.addEventListener('touchend', onStageTouchEnd, { passive: true });
+    stage.addEventListener('scroll', onPresentationScroll, { passive: true });
 
     digitHint = document.createElement('div');
     digitHint.className = 'presentation-digit-hint';
@@ -1171,7 +1175,35 @@
     searchPanel.className = 'presentation-search-panel';
     searchPanel.id = 'presentation-search-panel';
     searchPanel.hidden = true;
-    searchPanel.setAttribute('aria-label', 'Pesquisar músicas do catálogo');
+    searchPanel.setAttribute('aria-label', 'Apresentação remota');
+
+    var tabs = document.createElement('div');
+    tabs.className = 'presentation-search-tabs';
+    [
+      { mode: 'remote', label: 'Remoto' },
+      { mode: 'bible', label: 'Bíblia' },
+      { mode: 'lyrics', label: 'Letras' }
+    ].forEach(function (tab) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'presentation-search-tab';
+      button.textContent = tab.label;
+      button.setAttribute('aria-selected', tab.mode === searchMode ? 'true' : 'false');
+      button.addEventListener('click', function () {
+        if (tab.mode === 'bible') {
+          openBibleSearchPresentation();
+          return;
+        }
+        searchMode = tab.mode;
+        setSearchPanelOpen(true);
+      });
+      searchTabButtons[tab.mode] = button;
+      tabs.appendChild(button);
+    });
+
+    remoteSearchFields = document.createElement('div');
+    remoteSearchFields.className = 'presentation-search-remote-fields';
+    remoteSearchFields.hidden = true;
 
     searchInput = document.createElement('input');
     searchInput.type = 'search';
@@ -1264,37 +1296,41 @@
       bibleReplaceBtn
     );
 
-    searchPanel.append(lyricsSearchFields, bibleSearchFields);
+    searchPanel.append(tabs, remoteSearchFields, bibleSearchFields, lyricsSearchFields);
     renderBibleHistory();
+    window.dispatchEvent(new CustomEvent('presentationRemotePanelReady', {
+      detail: { container: remoteSearchFields }
+    }));
   }
 
   function setSearchPanelOpen(open) {
     searchPanelOpen = !!open;
     if (searchPanel) searchPanel.hidden = !searchPanelOpen;
     if (searchPanel) {
-      searchPanel.setAttribute('aria-label', searchMode === 'bible'
-        ? 'Pesquisar na Bíblia carregada'
-        : 'Pesquisar músicas do catálogo');
+      searchPanel.setAttribute('aria-label',
+        searchMode === 'remote' ? 'Apresentação remota' :
+          (searchMode === 'bible' ? 'Pesquisar na Bíblia carregada' : 'Pesquisar letras'));
     }
     if (searchBtn) {
       searchBtn.setAttribute('aria-expanded', searchPanelOpen ? 'true' : 'false');
-      searchBtn.title = searchPanelOpen
-        ? 'Fechar pesquisa'
-        : (searchMode === 'bible' ? 'Pesquisar na Bíblia' : 'Pesquisar letras');
-      searchBtn.setAttribute('aria-label', searchMode === 'bible'
-        ? (searchPanelOpen ? 'Fechar pesquisa na Bíblia' : 'Abrir pesquisa na Bíblia')
-        : (searchPanelOpen ? 'Fechar pesquisa de letras' : 'Abrir pesquisa de letras'));
+      searchBtn.title = searchPanelOpen ? 'Fechar menu da apresentação' : 'Abrir menu da apresentação';
+      searchBtn.setAttribute('aria-label',
+        searchPanelOpen ? 'Fechar menu da apresentação' : 'Abrir menu da apresentação');
     }
     if (modalControls) modalControls.classList.toggle('is-open', searchPanelOpen);
     if (searchPanelOpen) {
       var lyricsFields = searchPanel.querySelector('.presentation-search-lyrics-fields');
       var bibleFields = searchPanel.querySelector('.presentation-search-bible-fields');
+      remoteSearchFields.hidden = searchMode !== 'remote';
       lyricsFields.hidden = searchMode !== 'lyrics';
       bibleFields.hidden = searchMode !== 'bible';
+      Object.keys(searchTabButtons).forEach(function (mode) {
+        searchTabButtons[mode].setAttribute('aria-selected', mode === searchMode ? 'true' : 'false');
+      });
       if (searchMode === 'bible') {
         updateBibleSearchResults();
         bibleSearchInput.focus();
-      } else {
+      } else if (searchMode === 'lyrics') {
         updateSearchResults();
         searchInput.focus();
       }
@@ -1303,6 +1339,12 @@
 
   function closeSearchPanel() {
     if (searchPanelOpen) setSearchPanelOpen(false);
+  }
+
+  function openRemotePanel() {
+    if (!modalOpen) openModal(false, false);
+    searchMode = 'remote';
+    setSearchPanelOpen(true);
   }
 
   function onSearchFilterChange(event) {
@@ -1468,8 +1510,20 @@
     })).slice(0, 30);
     persistBibleHistory();
     renderBibleHistory();
+    var chapterRange = getBibleChapterRange(selectedIndex);
+    broadcastLocalPresentation({
+      action: 'bible',
+      raw: strophes.slice(chapterRange.start, chapterRange.end + 1).join('\n\n'),
+      title: verse.reference,
+      index: selectedIndex - chapterRange.start,
+      viewMode: viewMode
+    });
     closeSearchPanel();
     renderPresentation();
+  }
+
+  function broadcastLocalPresentation(command) {
+    window.dispatchEvent(new CustomEvent('presentationRemoteLocalCommand', { detail: command }));
   }
 
   function persistBibleHistory() {
@@ -1707,11 +1761,6 @@
   function openBibleSearchPresentation(alreadyLoaded) {
     searchMode = 'bible';
     function showBibleSearch() {
-      blankPresentation = true;
-      biblePresentation = false;
-      presentationErrorMessage = '';
-      strophes = [];
-      currentIndex = 0;
       bibleBooks = getBibleBooks(bibleVerses);
       selectedBibleBook = null;
       selectedBibleChapter = null;
@@ -1721,7 +1770,8 @@
       );
       if (bibleSearchInput) bibleSearchInput.value = '';
       renderBibleHistory();
-      openModal(true);
+      if (!modalOpen) openModal(false);
+      setSearchPanelOpen(true);
     }
 
     if (alreadyLoaded && bibleVerses) {
@@ -2192,6 +2242,19 @@
     });
   }
 
+  var remoteScrollSyncFrame = 0;
+  function onPresentationScroll() {
+    if (viewMode !== 'scroll' || remoteScrollSyncFrame) return;
+    remoteScrollSyncFrame = window.requestAnimationFrame(function () {
+      remoteScrollSyncFrame = 0;
+      var maxScroll = stage.scrollHeight - stage.clientHeight;
+      broadcastLocalPresentation({
+        action: 'scroll',
+        position: maxScroll > 0 ? stage.scrollTop / maxScroll : 0
+      });
+    });
+  }
+
   function getBibleChapterRange(index) {
     var verse = bibleVerses[index];
     var start = index;
@@ -2229,7 +2292,7 @@
     if (viewMode === 'scroll') {
       var startIndex = 0;
       var endIndex = strophes.length - 1;
-      if (biblePresentation) {
+      if (biblePresentation && bibleVerses) {
         var chapterRange = getBibleChapterRange(currentIndex);
         startIndex = chapterRange.start;
         endIndex = chapterRange.end;
@@ -2271,22 +2334,40 @@
     if (!strophes.length) return;
     var next = Math.max(0, Math.min(index, strophes.length - 1));
     if (next === currentIndex) return;
-    if (viewMode === 'scroll') {
-      var previousVerse = biblePresentation ? bibleVerses[currentIndex] : null;
+    if (biblePresentation && bibleVerses) {
+      var previousVerse = bibleVerses[currentIndex];
       currentIndex = next;
-      if (biblePresentation) {
-        var nextVerse = bibleVerses[currentIndex];
-        if (previousVerse.book !== nextVerse.book || previousVerse.chapter !== nextVerse.chapter) {
-          renderPresentation();
-        } else {
-          focusScrollStrophe(!!smoothScroll);
-        }
-        return;
+      var nextVerse = bibleVerses[currentIndex];
+      var chapterChanged = previousVerse.book !== nextVerse.book ||
+        previousVerse.chapter !== nextVerse.chapter;
+      var chapterRange = getBibleChapterRange(currentIndex);
+      if (viewMode === 'scroll') {
+        if (chapterChanged) renderPresentation();
+        else focusScrollStrophe(!!smoothScroll);
+      } else {
+        renderPresentation();
       }
+      if (chapterChanged) {
+        broadcastLocalPresentation({
+          action: 'bible',
+          raw: strophes.slice(chapterRange.start, chapterRange.end + 1).join('\n\n'),
+          title: nextVerse.reference,
+          index: currentIndex - chapterRange.start,
+          viewMode: viewMode
+        });
+      } else {
+        broadcastLocalPresentation({ action: 'index', index: currentIndex - chapterRange.start });
+      }
+      return;
+    }
+    if (viewMode === 'scroll') {
+      currentIndex = next;
       focusScrollStrophe(!!smoothScroll);
+      broadcastLocalPresentation({ action: 'index', index: currentIndex });
       return;
     }
     currentIndex = next;
+    broadcastLocalPresentation({ action: 'index', index: currentIndex });
     renderPresentation();
   }
 
@@ -2328,7 +2409,7 @@
     }
   }
 
-  function openModal(openSearch) {
+  function openModal(openSearch, useFullscreen) {
     if (!modal) createModal();
     applyModalBackground();
     applyHighlightBackground();
@@ -2339,7 +2420,7 @@
     updateDigitHint();
     updateBlankButtonLabel();
     renderPresentation();
-    requestFullscreenBestEffort();
+    if (useFullscreen !== false) requestFullscreenBestEffort();
     if (openSearch) setSearchPanelOpen(true);
     else closeSearchPanel();
   }
@@ -2367,6 +2448,13 @@
     blankPresentation = false;
     biblePresentation = false;
     presentationErrorMessage = '';
+    broadcastLocalPresentation({
+      action: 'song',
+      raw: strophes.join('\n\n'),
+      title: normalizeTitle(title),
+      index: 0,
+      viewMode: viewMode
+    });
   }
 
   function loadPresentationSong(url, fallbackTitle, openAfterLoad, corrections) {
@@ -2522,7 +2610,9 @@
       var command = event.detail || {};
       if (command.action === 'song') {
         setPresentationSong(command.raw || '', command.title || '', loadCleanTokenCorrections());
+        if (command.viewMode === 'scroll' || command.viewMode === 'slide') viewMode = command.viewMode;
         blankPresentation = false;
+        currentIndex = Math.max(0, Math.min(Number(command.index) || 0, strophes.length - 1));
         renderPresentation();
         if (!modalOpen) openModal(false);
       } else if (command.action === 'bible') {
@@ -2530,12 +2620,20 @@
           return block.trim();
         });
         if (!strophes.length) strophes = [String(command.raw || '')];
-        currentIndex = 0;
+        currentIndex = Math.max(0, Math.min(Number(command.index) || 0, strophes.length - 1));
+        if (command.viewMode === 'scroll' || command.viewMode === 'slide') viewMode = command.viewMode;
         blankPresentation = false;
-        biblePresentation = true;
+        biblePresentation = false;
         presentationErrorMessage = '';
         renderPresentation();
         if (!modalOpen) openModal(false);
+      } else if (command.action === 'index') {
+        goToIndex(Number(command.index) || 0);
+      } else if (command.action === 'scroll') {
+        if (viewMode === 'scroll' && stage) {
+          var maxScroll = stage.scrollHeight - stage.clientHeight;
+          stage.scrollTop = Math.max(0, Math.min(1, Number(command.position) || 0)) * maxScroll;
+        }
       } else if (command.action === 'prev') {
         goRelative(-1);
       } else if (command.action === 'next') {
@@ -2545,12 +2643,15 @@
         renderPresentation();
       }
     });
+    window.addEventListener('presentationRemoteOpen', openRemotePanel);
+    window.addEventListener('presentationRemoteClose', closeSearchPanel);
     window.addEventListener('presentationRemoteControlled', function (event) {
       var active = !!(event.detail && event.detail.active);
       if (modalControls) modalControls.hidden = active;
       var esc = modal && modal.querySelector('.presentation-modal-esc');
       if (esc) esc.hidden = active;
     });
+    if (/(?:#|&)remote=[A-Z0-9]{6}/i.test(window.location.hash)) openRemotePanel();
   }
 
   if (document.readyState === 'loading') {

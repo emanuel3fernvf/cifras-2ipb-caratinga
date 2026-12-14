@@ -15,12 +15,17 @@ O fluxo permanece compatível com publicação estática no GitHub Pages.
 - PeerJS fornece sinalização WebRTC e canal de dados confiável.
 - O monitor recebe uma ID temporária baseada em código de seis caracteres.
 - QR contém a URL atual e o código de pareamento.
-- A ação **Controle remoto** abre a escolha de papel; no controlador há leitura
-  ao vivo quando o navegador permite, captura/foto do QR e entrada manual do
-  código como alternativa. Câmera ao vivo pode exigir origem segura (HTTPS).
+- A configuração remota fica na aba **Remoto** do painel de apresentação. O
+  estado da conexão aparece como um indicador colorido no botão do painel.
+- No controlador há leitura ao vivo quando o navegador permite, captura/foto
+  do QR e entrada manual do código como alternativa. Câmera ao vivo pode exigir
+  origem segura (HTTPS).
 - Aprovação manual no monitor define validade por dias ou indefinidamente.
 - O controlador envia objetos JSON validados com token da sessão.
-- O canal transporta música completa, texto bíblico completo e comandos.
+- As abas **Bíblia** e **Letras** selecionam conteúdo no próprio dispositivo
+  controlador; seleção e navegação são espelhadas no monitor.
+- O canal transporta a música selecionada, o capítulo bíblico atual e as
+  mudanças de posição.
 - O monitor aplica comandos por evento interno ao módulo de apresentação.
 
 ## Configuração de rede
@@ -45,9 +50,11 @@ O fluxo permanece compatível com publicação estática no GitHub Pages.
 
 ## Integração
 
-O módulo remoto despacha `presentationRemoteCommand`. O módulo de apresentação
-reconhece `song`, `bible`, `prev`, `next` e `blank`, sem navegar para fora da
-apresentação.
+O módulo de apresentação despacha `presentationRemoteLocalCommand` para
+espelhar seleções, índices e rolagem no controlador. O módulo remoto envia os
+comandos validados e despacha `presentationRemoteCommand` no monitor, que
+reconhece `song`, `bible`, `index`, `scroll`, `prev`, `next` e `blank`, sem
+navegar para fora da apresentação.
 
 O evento `presentationRemoteControlled` oculta controles locais enquanto o
 controle estiver aprovado. `presentationRemoteFullscreenExit` pede confirmação

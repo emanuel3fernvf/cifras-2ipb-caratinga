@@ -17,17 +17,18 @@
   var retryTimer = null;
   var wakeLock = null;
   var approvedUntil = null;
-  var selectedSong = null;
-  var catalog = null;
   var scannerStream = null;
   var scannerFrame = 0;
   var peerLibraryPromise = null;
+  var remoteDialog = null;
+  var remoteStatusText = null;
 
   function loadCss() {
     if (!scriptUrl) return;
     var link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = new URL('remote-control.css', scriptUrl).href;
+    var url = new URL(scriptUrl);
+    link.href = new URL('remote-control.css' + url.search, scriptUrl).href;
     document.head.appendChild(link);
   }
 
@@ -109,22 +110,22 @@
 
   function setStatus(state, detail) {
     connectionState = state;
-    var status = document.getElementById('remote-control-status');
-    if (!status) return;
-    var dot = status.querySelector('.remote-control-status-dot');
-    var text = status.querySelector('.remote-control-status-text');
-    if (dot) dot.className = 'remote-control-status-dot ' + state;
-    if (text) text.textContent = detail || (
+    var statusText = detail || (
       state === 'connected' ? 'Conectado' :
       state === 'connecting' ? 'Conectando…' :
       state === 'disconnected' ? 'Desconectado' : state
     );
+    var dot = document.querySelector('.presentation-modal-search-toggle .remote-control-status-dot');
+    if (dot) {
+      dot.className = 'remote-control-status-dot ' + state;
+      dot.title = 'Controle remoto: ' + statusText;
+      dot.setAttribute('aria-label', 'Controle remoto: ' + statusText);
+    }
+    if (remoteStatusText) remoteStatusText.textContent = statusText;
   }
 
   function sendCommand(command) {
-    if (!connection || connection.open) {
-      if (connection && connection.open) connection.send(command);
-    }
+    if (connection && connection.open) connection.send(command);
   }
 
   function validateMessage(message) {
@@ -176,6 +177,10 @@
   function connectionLost() {
     setStatus('disconnected', 'Conexão interrompida');
     if (role === 'controller') scheduleReconnect();
+    else if (role === 'monitor') {
+      window.dispatchEvent(new CustomEvent('presentationRemoteControlled', { detail: { active: false } }));
+      renderMonitorPanel('Conexão interrompida. O QR continua disponível para reconectar.');
+    }
   }
 
   function connectController() {
@@ -232,7 +237,7 @@
       peer = createPeer('cifras-monitor-' + monitorCode);
       peer.on('open', function () {
         setStatus('disconnected', 'Código ativo: ' + monitorCode);
-        renderMonitorQr();
+        renderMonitorPanel('Exiba este QR no controlador para conectar.');
         requestWakeLock();
       });
       peer.on('connection', function (incoming) {
@@ -264,9 +269,8 @@
   }
 
   function showApprovalDialog() {
-    var modal = document.getElementById('remote-control-modal');
-    var dialog = document.getElementById('remote-control-dialog');
-    dialog.innerHTML =
+    window.dispatchEvent(new CustomEvent('presentationRemoteOpen'));
+    remoteDialog.innerHTML =
       '<h2>Aprovar controlador?</h2>' +
       '<p>Um dispositivo solicitou controle desta apresentação.</p>' +
       '<label>Validade<br><select id="remote-approval-duration">' +
@@ -276,10 +280,9 @@
       '<div class="remote-control-actions">' +
       '<button type="button" id="remote-approve">Aprovar</button>' +
       '<button type="button" id="remote-reject">Recusar</button></div>';
-    modal.hidden = false;
     document.getElementById('remote-reject').addEventListener('click', function () {
-      modal.hidden = true;
       if (connection) connection.close();
+      renderMonitorPanel('Solicitação recusada. O QR continua disponível.');
     });
     document.getElementById('remote-approve').addEventListener('click', function () {
       var value = document.getElementById('remote-approval-duration').value;
@@ -288,11 +291,22 @@
         : Date.now() + parseInt(value, 10) * 24 * 60 * 60 * 1000;
       var auth = { token: sessionToken, until: approvedUntil };
       writeStorage(STORAGE_AUTH, JSON.stringify(auth));
-      modal.hidden = true;
       setStatus('connected', 'Conectado ao controlador');
       window.dispatchEvent(new CustomEvent('presentationRemoteControlled', { detail: { active: true } }));
       connection.send({ type: 'approved', token: sessionToken, until: approvedUntil });
+      window.dispatchEvent(new CustomEvent('presentationRemoteClose'));
+      renderMonitorPanel('Controlador conectado e aprovado.');
     });
+  }
+
+  function renderMonitorPanel(message) {
+    remoteDialog.innerHTML =
+      '<h2>Modo Monitor</h2>' +
+      '<div class="remote-control-qr" id="remote-monitor-qr">Gerando código…</div>' +
+      '<p>' + message + '</p>' +
+      '<div class="remote-control-actions"><button type="button" id="remote-disable">Desativar controle remoto</button></div>';
+    document.getElementById('remote-disable').addEventListener('click', disableRemote);
+    renderMonitorQr();
   }
 
   function renderMonitorQr() {
@@ -311,18 +325,16 @@
   function showRolePicker() {
     var code = (location.hash.match(/(?:#|&)remote=([A-Z0-9]{6})/i) || [])[1];
     if (code) {
+      window.dispatchEvent(new CustomEvent('presentationRemoteOpen'));
       openRoleModal('controller');
       return;
     }
-    var modal = document.getElementById('remote-control-modal');
-    var dialog = document.getElementById('remote-control-dialog');
-    dialog.innerHTML =
+    remoteDialog.innerHTML =
       '<h2>Apresentação remota</h2>' +
       '<p>Escolha como este dispositivo vai participar.</p>' +
       '<div class="remote-control-actions">' +
       '<button type="button" id="remote-role-monitor">Monitor</button>' +
       '<button type="button" id="remote-role-controller">Controlador</button></div>';
-    modal.hidden = false;
     document.getElementById('remote-role-monitor').addEventListener('click', function () {
       openRoleModal('monitor');
     });
@@ -460,20 +472,11 @@
 
   function openRoleModal(initialRole) {
     role = initialRole;
-    var modal = document.getElementById('remote-control-modal');
-    var dialog = document.getElementById('remote-control-dialog');
     if (initialRole === 'monitor') {
-      dialog.innerHTML =
-        '<h2>Modo Monitor</h2>' +
-        '<div class="remote-control-qr" id="remote-monitor-qr">Gerando código…</div>' +
-        '<p>Exiba este QR no controlador. Aprovação necessária antes do envio.</p>' +
-        '<div class="remote-control-actions"><button type="button" id="remote-disable">Desativar controle remoto</button></div>';
-      modal.hidden = false;
-      document.getElementById('remote-disable').addEventListener('click', disableRemote);
       startMonitor();
       return;
     }
-    dialog.innerHTML =
+    remoteDialog.innerHTML =
       '<h2>Modo Controlador</h2>' +
       '<label>Código do monitor<br><input id="remote-monitor-code" maxlength="6"></label>' +
       '<label>Modo de conexão<br><select id="remote-mode">' +
@@ -491,17 +494,9 @@
       '<video id="remote-qr-video" playsinline hidden></video>' +
       '<p id="remote-qr-status" role="status">Também é possível digitar o código de 6 caracteres exibido no Monitor.</p>' +
       '</div>' +
-      '<div class="remote-control-actions"><button type="button" id="remote-connect">Conectar</button></div>' +
-      '<hr><label>Pesquisar música<br><input id="remote-song-search" placeholder="Título da música"></label>' +
-      '<div class="remote-control-results" id="remote-song-results"></div>' +
-      '<label>Texto bíblico completo<br><textarea id="remote-bible-text" placeholder="João 3:16&#10;Porque Deus amou o mundo..."></textarea></label>' +
       '<div class="remote-control-actions">' +
-      '<button type="button" id="remote-send-bible">Enviar texto bíblico</button>' +
-      '<button type="button" id="remote-prev">Anterior</button>' +
-      '<button type="button" id="remote-next">Próximo</button>' +
-      '<button type="button" id="remote-clear">Limpar</button>' +
-      '<button type="button" id="remote-end">Encerrar apresentação</button></div>';
-    modal.hidden = false;
+      '<button type="button" id="remote-connect">Conectar</button>' +
+      '<button type="button" id="remote-disconnect">Voltar</button></div>';
     document.getElementById('remote-mode').value = readStorage(STORAGE_MODE, 'auto');
     var hashCode = (location.hash.match(/(?:#|&)remote=([A-Z0-9]{6})/i) || [])[1];
     if (hashCode) document.getElementById('remote-monitor-code').value = hashCode.toUpperCase();
@@ -525,12 +520,7 @@
       retryCount = 0;
       connectController();
     });
-    document.getElementById('remote-song-search').addEventListener('input', searchCatalog);
-    document.getElementById('remote-send-bible').addEventListener('click', sendBible);
-    document.getElementById('remote-prev').addEventListener('click', function () { sendCommand({ type: 'command', token: sessionToken, command: { action: 'prev' } }); });
-    document.getElementById('remote-next').addEventListener('click', function () { sendCommand({ type: 'command', token: sessionToken, command: { action: 'next' } }); });
-    document.getElementById('remote-clear').addEventListener('click', function () { sendCommand({ type: 'command', token: sessionToken, command: { action: 'blank', value: true } }); });
-    document.getElementById('remote-end').addEventListener('click', function () { sendCommand({ type: 'command', token: sessionToken, command: { action: 'blank', value: true } }); });
+    document.getElementById('remote-disconnect').addEventListener('click', disableRemote);
   }
 
   function disableRemote() {
@@ -545,74 +535,8 @@
     role = null;
     setStatus('disconnected', 'Controle remoto desativado');
     window.dispatchEvent(new CustomEvent('presentationRemoteControlled', { detail: { active: false } }));
-    var modal = document.getElementById('remote-control-modal');
-    if (modal) modal.hidden = true;
     stopQrScanner();
-  }
-
-  function searchCatalog() {
-    var input = document.getElementById('remote-song-search');
-    var results = document.getElementById('remote-song-results');
-    if (!input || !results) return;
-    var query = input.value.toLowerCase();
-    results.replaceChildren();
-    if (!query) return;
-    if (catalog) renderCatalogResults(catalog, query, results);
-    else {
-      fetch(new URL('../catalogo.json', scriptUrl).href, { cache: 'no-store' })
-        .then(function (response) { return response.json(); })
-        .then(function (data) {
-          catalog = [];
-          data.folders.forEach(function (folder) {
-            folder.songs.forEach(function (song) { catalog.push(song); });
-          });
-          renderCatalogResults(catalog, query, results);
-        });
-    }
-  }
-
-  function renderCatalogResults(songs, query, results) {
-    songs.filter(function (song) {
-      return song.title.toLowerCase().indexOf(query) >= 0;
-    }).slice(0, 20).forEach(function (song) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'remote-control-result';
-      button.textContent = song.title;
-      button.addEventListener('click', function () { sendSong(song); });
-      results.appendChild(button);
-    });
-  }
-
-  function sendSong(song) {
-    var path = song.path.split('/').map(encodeURIComponent).join('/');
-    fetch(new URL('../' + path, scriptUrl).href, { cache: 'no-store' })
-      .then(function (response) {
-        if (!response.ok) throw new Error('Erro HTTP ' + response.status);
-        return response.text();
-      })
-      .then(function (html) {
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-        var pre = doc.querySelector('body > pre') || doc.querySelector('pre');
-        sendCommand({
-          type: 'command',
-          token: sessionToken,
-          command: { action: 'song', raw: pre ? pre.textContent : '', title: song.title }
-        });
-      })
-      .catch(function (error) {
-        setStatus('connected', 'Não foi possível enviar “' + song.title + '”: ' + error.message);
-      });
-  }
-
-  function sendBible() {
-    var text = document.getElementById('remote-bible-text');
-    if (!text || !text.value.trim()) return;
-    sendCommand({
-      type: 'command',
-      token: sessionToken,
-      command: { action: 'bible', raw: text.value.trim(), title: text.value.split('\n')[0] }
-    });
+    showRolePicker();
   }
 
   async function requestWakeLock() {
@@ -626,37 +550,47 @@
   }
 
   function createUi() {
-    var status = document.createElement('div');
-    status.id = 'remote-control-status';
-    status.className = 'remote-control-status';
-    status.innerHTML =
-      '<span class="remote-control-status-dot disconnected"></span>' +
-      '<span class="remote-control-status-text">Controle remoto disponível</span>' +
-      '<button type="button" id="remote-open">Controle remoto</button>';
-    document.body.appendChild(status);
-    status.querySelector('#remote-open').addEventListener('click', function () {
-      if (role === 'controller') openRoleModal('controller');
-      else if (role === 'monitor') openRoleModal('monitor');
-      else showRolePicker();
-    });
+    window.addEventListener('presentationRemotePanelReady', mountRemotePanel);
+    var panel = document.querySelector('.presentation-search-remote-fields');
+    if (panel) mountRemotePanel({ detail: { container: panel } });
+    var toggle = document.querySelector('.presentation-modal-search-toggle');
+    if (toggle && !toggle.querySelector('.remote-control-status-dot')) {
+      var dot = document.createElement('span');
+      dot.className = 'remote-control-status-dot disconnected';
+      dot.setAttribute('aria-hidden', 'true');
+      toggle.appendChild(dot);
+    }
+    setStatus(connectionState, 'Controle remoto disponível');
+  }
 
-    var modal = document.createElement('div');
-    modal.id = 'remote-control-modal';
-    modal.className = 'remote-control-modal';
-    modal.hidden = true;
-    var dialog = document.createElement('div');
-    dialog.id = 'remote-control-dialog';
-    dialog.className = 'remote-control-dialog';
-    dialog.innerHTML = '';
-    modal.appendChild(dialog);
-    document.body.appendChild(modal);
+  function mountRemotePanel(event) {
+    var container = event && event.detail && event.detail.container;
+    if (!container || remoteDialog) return;
+    remoteStatusText = document.createElement('p');
+    remoteStatusText.className = 'remote-control-status-text';
+    remoteStatusText.setAttribute('role', 'status');
+    remoteStatusText.setAttribute('aria-live', 'polite');
+    remoteStatusText.textContent = 'Controle remoto disponível';
+    remoteDialog = document.createElement('div');
+    remoteDialog.className = 'remote-control-dialog';
+    container.append(remoteStatusText, remoteDialog);
+    showRolePicker();
     if ((location.hash.match(/(?:#|&)remote=([A-Z0-9]{6})/i) || [])[1]) {
-      showRolePicker();
+      window.dispatchEvent(new CustomEvent('presentationRemoteOpen'));
     }
   }
 
   window.addEventListener('presentationRemoteCommand', function (event) {
     var command = event.detail || {};
+  });
+
+  window.addEventListener('presentationRemoteLocalCommand', function (event) {
+    if (role !== 'controller' || !connection || !connection.open || !sessionToken) return;
+    sendCommand({
+      type: 'command',
+      token: sessionToken,
+      command: event.detail || {}
+    });
   });
 
   window.addEventListener('presentationRemoteFullscreenExit', function (event) {

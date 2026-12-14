@@ -66,6 +66,8 @@ def run_bible_navigation(verses, selected_index, view_mode="slide"):
         _extract_function(source, "selectBibleVerseForPresentation"),
         _extract_function(source, "navigateToIndex"),
         _extract_function(source, "goRelative"),
+        _extract_function(source, "getBibleChapterRange"),
+        _extract_function(source, "broadcastLocalPresentation"),
     ]
     script = "\n".join(
         [
@@ -87,6 +89,9 @@ def run_bible_navigation(verses, selected_index, view_mode="slide"):
             "let bibleSearchInput = null;",
             "let renderCount = 0;",
             "let focusCount = 0;",
+            "var remoteCommands = [];",
+            "var window = {dispatchEvent: function (event) { remoteCommands.push(event.detail); }};",
+            "function CustomEvent(type, options) { this.type = type; this.detail = options.detail; }",
             "function renderPresentation() { renderCount += 1; }",
             "function focusScrollStrophe() { focusCount += 1; }",
             _extract_function(source, "normalizeSearchText"),
@@ -98,7 +103,8 @@ def run_bible_navigation(verses, selected_index, view_mode="slide"):
             "  verse: strophes[currentIndex],",
             "  biblePresentation,",
             "  renderCount,",
-            "  focusCount",
+            "  focusCount,",
+            "  remoteCommands",
             "}));",
         ]
     )
@@ -209,9 +215,9 @@ def test_bible_search_matches_passage_references_and_verse_text_without_diacriti
 
 def test_bible_navigation_advances_across_chapter_boundary():
     verses = [
-        {"reference": "Gênesis 1:31", "text": "Fim do primeiro capítulo."},
-        {"reference": "Gênesis 2:1", "text": "Começo do segundo capítulo."},
-        {"reference": "Gênesis 2:2", "text": "Segundo versículo do capítulo."},
+        {"reference": "Gênesis 1:31", "book": "Gênesis", "chapter": 1, "verse": 31, "text": "Fim do primeiro capítulo."},
+        {"reference": "Gênesis 2:1", "book": "Gênesis", "chapter": 2, "verse": 1, "text": "Começo do segundo capítulo."},
+        {"reference": "Gênesis 2:2", "book": "Gênesis", "chapter": 2, "verse": 2, "text": "Segundo versículo do capítulo."},
     ]
 
     assert run_bible_navigation(verses, selected_index=0) == {
@@ -220,6 +226,22 @@ def test_bible_navigation_advances_across_chapter_boundary():
         "biblePresentation": True,
         "renderCount": 2,
         "focusCount": 0,
+        "remoteCommands": [
+            {
+                "action": "bible",
+                "raw": "Gênesis 1:31\nFim do primeiro capítulo.",
+                "title": "Gênesis 1:31",
+                "index": 0,
+                "viewMode": "slide",
+            },
+            {
+                "action": "bible",
+                "raw": "Gênesis 2:1\nComeço do segundo capítulo.\n\nGênesis 2:2\nSegundo versículo do capítulo.",
+                "title": "Gênesis 2:1",
+                "index": 0,
+                "viewMode": "slide",
+            },
+        ],
     }
 
 
@@ -240,6 +262,22 @@ def test_bible_scroll_groups_verses_by_chapter_and_advances_between_chapters():
         "biblePresentation": True,
         "renderCount": 2,
         "focusCount": 0,
+        "remoteCommands": [
+            {
+                "action": "bible",
+                "raw": "Gênesis 1:1\nPrimeiro versículo.\n\nGênesis 1:2\nÚltimo versículo.",
+                "title": "Gênesis 1:2",
+                "index": 1,
+                "viewMode": "scroll",
+            },
+            {
+                "action": "bible",
+                "raw": "Gênesis 2:1\nInício do capítulo seguinte.\n\nGênesis 2:2\nVersículo seguinte.",
+                "title": "Gênesis 2:1",
+                "index": 0,
+                "viewMode": "scroll",
+            },
+        ],
     }
     assert run_bible_navigation(verses, selected_index=2, view_mode="scroll") == {
         "currentIndex": 3,
@@ -247,6 +285,16 @@ def test_bible_scroll_groups_verses_by_chapter_and_advances_between_chapters():
         "biblePresentation": True,
         "renderCount": 1,
         "focusCount": 1,
+        "remoteCommands": [
+            {
+                "action": "bible",
+                "raw": "Gênesis 2:1\nInício do capítulo seguinte.\n\nGênesis 2:2\nVersículo seguinte.",
+                "title": "Gênesis 2:1",
+                "index": 0,
+                "viewMode": "scroll",
+            },
+            {"action": "index", "index": 1},
+        ],
     }
 
 

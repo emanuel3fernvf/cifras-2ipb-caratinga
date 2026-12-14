@@ -32,13 +32,25 @@ def test_loader_wires_remote_module_after_presentation_module():
     assert "remote-control.css" in SOURCE
 
 
-def test_remote_ui_exposes_role_picker_and_qr_reader():
-    assert "Controle remoto</button>" in SOURCE
-    assert "showRolePicker();" in SOURCE
+def test_remote_settings_live_in_presentation_tab_and_keep_qr_reader():
+    presentation = (ROOT / "assets" / "presentation-mode.js").read_text(encoding="utf-8")
+    assert "presentation-search-remote-fields" in presentation
+    assert "remote-control-status-dot" in SOURCE
+    assert "remote-control-modal" not in SOURCE
+    assert "remote-prev" not in SOURCE
+    assert "remote-next" not in SOURCE
     assert "Ler QR com a câmera" in SOURCE
     assert "Fotografar ou escolher QR" in SOURCE
     assert "acceptScannedCode" in SOURCE
     assert "Também é possível digitar o código de 6 caracteres" in SOURCE
+
+
+def test_controller_forwards_local_presentation_changes():
+    presentation = (ROOT / "assets" / "presentation-mode.js").read_text(encoding="utf-8")
+    assert "presentationRemoteLocalCommand" in presentation
+    assert "presentationRemoteLocalCommand" in SOURCE
+    assert "action: 'index'" in presentation
+    assert "action: 'scroll'" in presentation
 
 
 def test_controller_loads_peer_library_before_connecting():

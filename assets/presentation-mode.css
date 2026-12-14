@@ -560,6 +560,7 @@ body.presentation-mode-on .hymn-item {
 }
 
 .presentation-modal-controls .presentation-modal-search-toggle {
+    position: relative;
     font-size: 26px;
 }
 
@@ -584,6 +585,49 @@ body.presentation-mode-on .hymn-item {
 
 .presentation-search-panel[hidden] {
     display: none !important;
+}
+
+.presentation-search-tabs {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 5px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, .16);
+}
+
+.presentation-search-tab {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 8px 10px;
+    background: transparent;
+    color: #b7bfcc;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+}
+
+.presentation-search-tab[aria-selected="true"] {
+    border-bottom-color: #ffe082;
+    color: #ffe082;
+}
+
+.presentation-search-tab:focus-visible {
+    outline: 2px solid #ffe082;
+    outline-offset: -2px;
+}
+
+.presentation-search-remote-fields[hidden],
+.presentation-search-bible-fields[hidden],
+.presentation-search-lyrics-fields[hidden] {
+    display: none !important;
+}
+
+.presentation-search-remote-fields,
+.presentation-search-bible-fields,
+.presentation-search-lyrics-fields {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
 }
 
 .presentation-search-input {
