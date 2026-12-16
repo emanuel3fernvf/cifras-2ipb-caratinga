@@ -56,6 +56,76 @@
     opacity: .55;
 }
 
+.print-options {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.print-options .print-options-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+}
+
+.print-options-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 400;
+    display: grid;
+    width: min(230px, calc(100vw - 24px));
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background: #fff;
+    color: #222;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+}
+
+.print-options-menu[hidden] {
+    display: none;
+}
+
+.print-options-label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.print-options-select {
+    min-height: 36px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 6px 8px;
+    background: #fff;
+    color: #222;
+    font: inherit;
+}
+
+.print-options-action {
+    min-height: 36px;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #ff7700;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.print-options-action:hover,
+.print-options-action:focus-visible {
+    background: #e56600;
+    outline: 2px solid #ff7700;
+    outline-offset: 2px;
+}
+
 .index-actions .warm-pad-toggle,
 .tone-toolbar-row .warm-pad-toggle,
 .toolbar-extra-row .warm-pad-toggle,
@@ -442,5 +512,14 @@ a.capo-btn:hover {
     .holyrics-export-option {
         min-width: 0;
         white-space: normal;
+    }
+}
+
+@media print {
+    body > pre {
+        column-count: var(--print-column-count, 1);
+        column-fill: auto;
+        column-gap: 1.25rem;
+        white-space: pre-wrap;
     }
 }

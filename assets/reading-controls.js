@@ -209,6 +209,115 @@
     parent.appendChild(row);
   }
 
+  function createPrintIcon() {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '18');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute(
+      'd',
+      'M19 8H5c-1.66 0-3 1.34-3 3v5h4v4h12v-4h4v-5c0-1.66-1.34-3-3-3zm-3 10H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zM18 3H6v4h12V3z'
+    );
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function createPrintControls(toolbar) {
+    if (toolbar.querySelector('.print-options')) return;
+
+    var control = document.createElement('div');
+    control.className = 'print-options';
+
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'video-sticky-toggle icon-btn print-options-toggle';
+    toggle.title = 'Opções de impressão';
+    toggle.setAttribute('aria-label', 'Opções de impressão');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', 'print-options-menu');
+    toggle.appendChild(createPrintIcon());
+
+    var menu = document.createElement('div');
+    menu.id = 'print-options-menu';
+    menu.className = 'print-options-menu';
+    menu.hidden = true;
+    menu.setAttribute('role', 'group');
+    menu.setAttribute('aria-label', 'Opções de impressão');
+
+    var label = document.createElement('label');
+    label.className = 'print-options-label';
+    label.textContent = 'Colunas por página:';
+
+    var columns = document.createElement('select');
+    columns.className = 'print-options-select';
+    columns.setAttribute('aria-label', 'Colunas por página ao imprimir');
+    [1, 2, 3].forEach(function (count) {
+      var option = document.createElement('option');
+      option.value = String(count);
+      option.textContent = count + (count === 1 ? ' coluna' : ' colunas');
+      columns.appendChild(option);
+    });
+    label.appendChild(columns);
+
+    columns.addEventListener('change', function () {
+      document.body.style.setProperty('--print-column-count', columns.value);
+    });
+
+    var print = document.createElement('button');
+    print.type = 'button';
+    print.className = 'print-options-action';
+    print.textContent = 'Imprimir';
+    print.addEventListener('click', function () {
+      menu.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      window.print();
+    });
+
+    menu.appendChild(label);
+    menu.appendChild(print);
+    control.appendChild(toggle);
+    control.appendChild(menu);
+
+    var hideChordsButton = toolbar.querySelector(
+      '.toolbar-extra-row .hide-chords-toggle'
+    );
+    if (hideChordsButton) {
+      hideChordsButton.insertAdjacentElement('afterend', control);
+    } else {
+      var row = document.createElement('div');
+      row.className = 'tone-toolbar-row print-options-row';
+      row.appendChild(control);
+      toolbar.appendChild(row);
+    }
+
+    toggle.addEventListener('click', function () {
+      var open = menu.hidden;
+      var copyMenu = toolbar.querySelector('.copy-dropdown-menu');
+      if (copyMenu) copyMenu.hidden = true;
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!control.contains(event.target)) {
+        menu.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !menu.hidden) {
+        menu.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.focus();
+      }
+    });
+  }
+
   function findToolbar() {
     return document.querySelector('.top-tone-controls') || document.querySelector('.tone-toolbar');
   }
@@ -237,6 +346,7 @@
       return;
     }
     createFontSizeControls(toolbar);
+    createPrintControls(toolbar);
   }
 
   if (document.readyState === 'loading') {
