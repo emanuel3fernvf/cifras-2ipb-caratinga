@@ -74,14 +74,15 @@ nem enviada em URLs. A senha não deve ser reutilizada em outros serviços.
 O modo `--lan` detecta a interface Wi-Fi ou hotspot com IPv4 privado e vincula-se
 somente ao IP dessa interface. Isso também permite iniciar o servidor quando o
 próprio aparelho Termux está compartilhando a internet por hotspot e a rota de
-internet usa dados móveis. Os clientes devem conectar-se ao Wi-Fi/hotspot cujo
-endereço o servidor anunciar. O servidor rejeita clientes fora da sub-rede
-detectada e valida o cabeçalho `Host`. As páginas e leituras ficam abertas aos
-dispositivos dessa sub-rede; todas as operações de criação, edição, exclusão,
-importação e administração exigem autenticação no servidor. As páginas e
-endpoints de leitura continuam abertos; os scripts das cifras consultam a sessão
-antes de exibir os controles de edição. O modo padrão do PC continua restrito a
-loopback e não solicita senha.
+internet usa dados móveis. A inicialização também não depende de uma rota para a
+internet quando o hotspot está ativo. Os clientes devem conectar-se ao
+Wi-Fi/hotspot cujo endereço o servidor anunciar. O servidor rejeita clientes
+fora da sub-rede detectada e valida o cabeçalho `Host`. As páginas e leituras
+ficam abertas aos dispositivos dessa sub-rede; todas as operações de criação,
+edição, exclusão, importação e administração exigem autenticação no servidor. As
+páginas e endpoints de leitura continuam abertos; os scripts das cifras
+consultam a sessão antes de exibir os controles de edição. O modo padrão do PC
+continua restrito a loopback e não solicita senha.
 
 O servidor imprime a URL com o IP e a porta detectados. Abra essa URL em outro
 aparelho conectado ao Wi-Fi/hotspot usado pelo servidor. Se o IP mudar, encerre

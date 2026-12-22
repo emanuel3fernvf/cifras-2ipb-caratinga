@@ -514,10 +514,13 @@ class HttpAdapterTests(unittest.TestCase):
 
 class LanNetworkDetectionTests(unittest.TestCase):
     def _detect_network(
-        self, route_address: str, interfaces: str
+        self, route_address: str | None, interfaces: str
     ) -> tuple[str, ipaddress.IPv4Network]:
         route_probe = mock.MagicMock()
-        route_probe.getsockname.return_value = (route_address, 0)
+        if route_address is None:
+            route_probe.connect.side_effect = OSError("Network is unreachable")
+        else:
+            route_probe.getsockname.return_value = (route_address, 0)
         route_probe.__enter__.return_value = route_probe
         with (
             mock.patch("local_editor_server.socket.socket", return_value=route_probe),
@@ -533,6 +536,15 @@ class LanNetworkDetectionTests(unittest.TestCase):
         address, network = self._detect_network(
             "10.123.45.6",
             "2: rmnet_data0 inet 10.123.45.6/24 scope global rmnet_data0\n"
+            "3: wlan0 inet 192.168.43.1/24 scope global wlan0\n",
+        )
+
+        self.assertEqual(address, "192.168.43.1")
+        self.assertEqual(network, ipaddress.ip_network("192.168.43.0/24"))
+
+    def test_android_hotspot_works_without_an_internet_route(self) -> None:
+        address, network = self._detect_network(
+            None,
             "3: wlan0 inet 192.168.43.1/24 scope global wlan0\n",
         )
 

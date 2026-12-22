@@ -95,8 +95,9 @@ Android até que esse fluxo seja testado no aparelho.
    O script exige Python 3.10 ou superior. O servidor identifica o IP privado
    da interface Wi-Fi/hotspot, vincula-se somente a esse IP e informa a URL e a
    porta. Ao usar o hotspot do próprio aparelho, o servidor pode usar a
-   interface Wi-Fi mesmo quando a rota de internet passa pelos dados móveis.
-   Conecte os clientes à rede indicada na URL.
+   interface Wi-Fi mesmo quando a rota de internet passa pelos dados móveis ou
+   não existe uma rota de internet ativa. Conecte os clientes à rede indicada na
+   URL.
    `PORT=8765 bash termux/iniciar_servidor.sh` permite escolher outra porta. O
    modo usual do computador continua em `127.0.0.1`.
 

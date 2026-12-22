@@ -166,18 +166,26 @@ class LanAdminSessions:
 
 def _lan_ipv4_network() -> tuple[str, ipaddress.IPv4Network]:
     """Find the private IPv4 address and subnet used by LAN clients."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route_probe:
-        route_probe.connect(("192.0.2.1", 80))
-        address = route_probe.getsockname()[0]
-
-    parsed_address = ipaddress.ip_address(address)
     is_android = hasattr(sys, "getandroidapilevel")
+    address: str | None = None
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route_probe:
+            route_probe.connect(("192.0.2.1", 80))
+            address = route_probe.getsockname()[0]
+    except OSError:
+        if not is_android:
+            raise
+
+    parsed_address = ipaddress.ip_address(address) if address else None
     private_ranges = (
         ipaddress.ip_network("10.0.0.0/8"),
         ipaddress.ip_network("172.16.0.0/12"),
         ipaddress.ip_network("192.168.0.0/16"),
     )
-    if not is_android and not any(parsed_address in network for network in private_ranges):
+    if not is_android and (
+        parsed_address is None
+        or not any(parsed_address in network for network in private_ranges)
+    ):
         raise OSError("A rota ativa não usa um endereço IPv4 privado da rede local.")
 
     try:
@@ -238,7 +246,7 @@ def _lan_ipv4_network() -> tuple[str, ipaddress.IPv4Network]:
         if interface.ip == parsed_address:
             if interface_name.startswith(("rmnet", "ccmni", "pdp", "wwan", "tun", "tap")):
                 raise OSError("A rota selecionada não é uma interface Wi-Fi/LAN apropriada.")
-            return address, interface.network
+            return str(interface.ip), interface.network
     raise OSError("Não foi possível identificar a sub-rede da interface ativa.")
 
 
