@@ -1293,6 +1293,37 @@ def _cli_port(value: str) -> int:
     return port
 
 
+def _terminal_link(url: str) -> str:
+    if not sys.stdout.isatty():
+        return url
+    return f"\x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\"
+
+
+def _print_terminal_qr(url: str) -> None:
+    try:
+        result = subprocess.run(
+            ["qrencode", "-t", "ANSIUTF8", url],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=5,
+        )
+    except FileNotFoundError:
+        print(
+            "QR Code indisponível. Instale no Termux com `pkg install qrencode`.",
+            file=sys.stderr,
+        )
+        return
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"Não foi possível gerar o QR Code do catálogo: {exc}", file=sys.stderr)
+        return
+
+    if not result.stdout:
+        print("O gerador QR não produziu uma imagem para o catálogo.", file=sys.stderr)
+        return
+    print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Serve e salva cifras HTML localmente.")
     parser.add_argument(
@@ -1358,6 +1389,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.lan:
         print(f"Editor disponível na rede local em http://{bind_host}:{args.port}/configuracoes.html")
         print(f"Exemplo de repertório: http://{bind_host}:{args.port}/2026_08_02/")
+        catalog_url = f"http://{bind_host}:{args.port}/catalogo.html"
+        print(f"Catálogo da rede local: {_terminal_link(catalog_url)}")
+        _print_terminal_qr(catalog_url)
         print("A leitura está aberta à sub-rede local; alterações exigem senha.")
         print("HTTP não cifra o tráfego. Use somente uma rede Wi-Fi confiável.")
     else:

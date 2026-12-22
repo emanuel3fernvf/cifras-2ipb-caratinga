@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from email.message import Message
 from pathlib import Path
 from unittest import mock
@@ -510,6 +510,72 @@ class HttpAdapterTests(unittest.TestCase):
         create_server.assert_called_once_with(self.root.resolve(), 8765)
         fake_server.server_close.assert_called_once_with()
         self.assertIn("http://127.0.0.1:8765/2026_08_02/", output.getvalue())
+
+    def test_lan_startup_prints_clickable_catalog_link_and_qr_code(self) -> None:
+        fake_server = mock.Mock()
+        fake_server.serve_forever.side_effect = KeyboardInterrupt
+        output = io.StringIO()
+        catalog_url = "http://192.168.1.25:8765/catalogo.html"
+        qr_output = "QR CODE\n"
+        with (
+            mock.patch(
+                "local_editor_server._lan_ipv4_network",
+                return_value=("192.168.1.25", ipaddress.ip_network("192.168.1.0/24")),
+            ),
+            mock.patch(
+                "local_editor_server.LanAuthenticator.load_or_create",
+                return_value=mock.Mock(),
+            ),
+            mock.patch("local_editor_server.create_server", return_value=fake_server),
+            mock.patch(
+                "local_editor_server.subprocess.run",
+                return_value=mock.Mock(stdout=qr_output),
+            ) as run,
+            redirect_stdout(output),
+        ):
+            result = server.main(
+                [
+                    "--root",
+                    str(self.root),
+                    "--port",
+                    "8765",
+                    "--lan",
+                    "--auth-file",
+                    str(self.root.parent / "server-auth.json"),
+                ]
+            )
+
+        self.assertEqual(result, 0)
+        self.assertIn(catalog_url, output.getvalue())
+        self.assertIn(qr_output, output.getvalue())
+        terminal_output = mock.Mock()
+        terminal_output.isatty.return_value = True
+        with mock.patch("local_editor_server.sys.stdout", terminal_output):
+            self.assertEqual(
+                server._terminal_link(catalog_url),
+                f"\x1b]8;;{catalog_url}\x1b\\{catalog_url}\x1b]8;;\x1b\\",
+            )
+        run.assert_called_once_with(
+            ["qrencode", "-t", "ANSIUTF8", catalog_url],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=5,
+        )
+        fake_server.server_close.assert_called_once_with()
+
+    def test_missing_qrencode_reports_install_instructions(self) -> None:
+        error_output = io.StringIO()
+        with (
+            mock.patch(
+                "local_editor_server.subprocess.run",
+                side_effect=FileNotFoundError("qrencode"),
+            ),
+            redirect_stderr(error_output),
+        ):
+            server._print_terminal_qr("http://192.168.1.25:8000/catalogo.html")
+
+        self.assertIn("pkg install qrencode", error_output.getvalue())
 
 
 class LanNetworkDetectionTests(unittest.TestCase):

@@ -37,7 +37,7 @@ Android até que esse fluxo seja testado no aparelho.
 
    ```sh
    pkg update
-   pkg install python git iproute2
+   pkg install python git iproute2 qrencode
    ```
 
    Confirmar as ferramentas:
@@ -96,8 +96,10 @@ Android até que esse fluxo seja testado no aparelho.
    da interface Wi-Fi/hotspot, vincula-se somente a esse IP e informa a URL e a
    porta. Ao usar o hotspot do próprio aparelho, o servidor pode usar a
    interface Wi-Fi mesmo quando a rota de internet passa pelos dados móveis ou
-   não existe uma rota de internet ativa. Conecte os clientes à rede indicada na
-   URL.
+   não existe uma rota de internet ativa. O terminal também exibe um link
+   clicável e o QR Code de `http://IP:PORT/catalogo.html`; para gerar o QR Code,
+   instale `qrencode` junto aos outros pacotes. Conecte os clientes à rede
+   indicada na URL.
    `PORT=8765 bash termux/iniciar_servidor.sh` permite escolher outra porta. O
    modo usual do computador continua em `127.0.0.1`.
 

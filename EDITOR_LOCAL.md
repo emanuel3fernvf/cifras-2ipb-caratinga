@@ -57,7 +57,7 @@ No Termux, instale Python e inicie o modo LAN explicitamente:
 
 ```sh
 pkg update
-pkg install python iproute2
+pkg install python iproute2 qrencode
 cd ~/projetos/cifras-2ipb-caratinga
 bash termux/iniciar_servidor.sh
 ```
@@ -84,9 +84,12 @@ páginas e endpoints de leitura continuam abertos; os scripts das cifras
 consultam a sessão antes de exibir os controles de edição. O modo padrão do PC
 continua restrito a loopback e não solicita senha.
 
-O servidor imprime a URL com o IP e a porta detectados. Abra essa URL em outro
-aparelho conectado ao Wi-Fi/hotspot usado pelo servidor. Se o IP mudar, encerre
-e inicie o servidor novamente. Se a porta estiver ocupada, escolha outra com
+O servidor imprime o link clicável e o QR Code do catálogo
+(`http://IP:PORT/catalogo.html`), além da URL das configurações. O QR Code usa
+`qrencode`; se ele não estiver instalado, o servidor informa o comando para
+instalá-lo e continua funcionando. Abra o link em outro aparelho conectado ao
+Wi-Fi/hotspot usado pelo servidor. Se o IP mudar, encerre e inicie o servidor
+novamente. Se a porta estiver ocupada, escolha outra com
 `PORT=8765 bash termux/iniciar_servidor.sh`. Não configure encaminhamento de
 portas no roteador. Não há TLS: a senha e o conteúdo trafegam sem criptografia;
 use somente uma rede confiável, nunca uma rede pública. A leitura não exige
