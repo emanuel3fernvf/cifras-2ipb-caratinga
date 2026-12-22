@@ -512,6 +512,61 @@ class HttpAdapterTests(unittest.TestCase):
         self.assertIn("http://127.0.0.1:8765/2026_08_02/", output.getvalue())
 
 
+class LanNetworkDetectionTests(unittest.TestCase):
+    def _detect_network(
+        self, route_address: str, interfaces: str
+    ) -> tuple[str, ipaddress.IPv4Network]:
+        route_probe = mock.MagicMock()
+        route_probe.getsockname.return_value = (route_address, 0)
+        route_probe.__enter__.return_value = route_probe
+        with (
+            mock.patch("local_editor_server.socket.socket", return_value=route_probe),
+            mock.patch(
+                "local_editor_server.subprocess.run",
+                return_value=mock.Mock(stdout=interfaces),
+            ),
+            mock.patch("local_editor_server.sys.getandroidapilevel", create=True),
+        ):
+            return server._lan_ipv4_network()
+
+    def test_android_hotspot_uses_wifi_address_when_internet_route_is_cellular(self) -> None:
+        address, network = self._detect_network(
+            "10.123.45.6",
+            "2: rmnet_data0 inet 10.123.45.6/24 scope global rmnet_data0\n"
+            "3: wlan0 inet 192.168.43.1/24 scope global wlan0\n",
+        )
+
+        self.assertEqual(address, "192.168.43.1")
+        self.assertEqual(network, ipaddress.ip_network("192.168.43.0/24"))
+
+    def test_android_prefers_wifi_interface_selected_by_route(self) -> None:
+        address, network = self._detect_network(
+            "172.20.10.2",
+            "2: rmnet_data0 inet 10.123.45.6/24 scope global rmnet_data0\n"
+            "3: wlan0 inet 172.20.10.2/28 scope global wlan0\n",
+        )
+
+        self.assertEqual(address, "172.20.10.2")
+        self.assertEqual(network, ipaddress.ip_network("172.20.10.0/28"))
+
+    def test_android_prefers_hotspot_interface_when_available(self) -> None:
+        address, network = self._detect_network(
+            "172.20.10.2",
+            "3: wlan0 inet 172.20.10.2/28 scope global wlan0\n"
+            "4: ap0 inet 192.168.43.1/24 scope global ap0\n",
+        )
+
+        self.assertEqual(address, "192.168.43.1")
+        self.assertEqual(network, ipaddress.ip_network("192.168.43.0/24"))
+
+    def test_android_rejects_cellular_route_without_wifi_or_hotspot(self) -> None:
+        with self.assertRaisesRegex(OSError, "Ative o Wi-Fi ou o ponto de acesso"):
+            self._detect_network(
+                "10.123.45.6",
+                "2: rmnet_data0 inet 10.123.45.6/24 scope global rmnet_data0\n",
+            )
+
+
 class LanAuthenticationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()

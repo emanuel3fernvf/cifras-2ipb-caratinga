@@ -165,23 +165,24 @@ class LanAdminSessions:
 
 
 def _lan_ipv4_network() -> tuple[str, ipaddress.IPv4Network]:
-    """Find the private IPv4 address and subnet selected by the active route."""
+    """Find the private IPv4 address and subnet used by LAN clients."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route_probe:
         route_probe.connect(("192.0.2.1", 80))
         address = route_probe.getsockname()[0]
 
     parsed_address = ipaddress.ip_address(address)
+    is_android = hasattr(sys, "getandroidapilevel")
     private_ranges = (
         ipaddress.ip_network("10.0.0.0/8"),
         ipaddress.ip_network("172.16.0.0/12"),
         ipaddress.ip_network("192.168.0.0/16"),
     )
-    if not any(parsed_address in network for network in private_ranges):
+    if not is_android and not any(parsed_address in network for network in private_ranges):
         raise OSError("A rota ativa não usa um endereço IPv4 privado da rede local.")
 
     try:
         result = subprocess.run(
-            ["ip", "-o", "-4", "addr", "show"],
+            ["ip", "-o", "-4", "addr", "show", "up"],
             capture_output=True,
             check=True,
             text=True,
@@ -192,6 +193,7 @@ def _lan_ipv4_network() -> tuple[str, ipaddress.IPv4Network]:
     except (OSError, subprocess.SubprocessError) as error:
         raise OSError("Não foi possível detectar a máscara da rede local (comando ip).") from error
 
+    interfaces: list[tuple[str, ipaddress.IPv4Interface]] = []
     for line in result.stdout.splitlines():
         fields = line.split()
         for field in fields:
@@ -201,13 +203,42 @@ def _lan_ipv4_network() -> tuple[str, ipaddress.IPv4Network]:
                 interface = ipaddress.ip_interface(field)
             except ValueError:
                 continue
-            if interface.ip == parsed_address:
-                interface_name = fields[1].split("@", 1)[0]
-                if interface_name.startswith(("rmnet", "ccmni", "pdp", "wwan", "tun", "tap")):
-                    raise OSError("A rota selecionada não é uma interface Wi-Fi/LAN apropriada.")
-                if hasattr(sys, "getandroidapilevel") and not interface_name.startswith(("wlan", "wifi")):
-                    raise OSError("Conecte o aparelho à rede Wi-Fi antes de iniciar o modo LAN.")
-                return address, interface.network
+            interface_name = fields[1].split("@", 1)[0]
+            interfaces.append((interface_name, interface))
+
+    if is_android:
+        wifi_interfaces = [
+            (name, interface)
+            for name, interface in interfaces
+            if name.startswith(("wlan", "wifi", "ap", "swlan", "softap"))
+            and any(interface.ip in network for network in private_ranges)
+        ]
+        hotspot_interfaces = [
+            (name, interface)
+            for name, interface in wifi_interfaces
+            if name.startswith(("ap", "swlan", "softap"))
+        ]
+        candidates = hotspot_interfaces
+        if not candidates:
+            candidates = [
+                (name, interface)
+                for name, interface in wifi_interfaces
+                if interface.ip == parsed_address
+            ]
+        if not candidates:
+            candidates = wifi_interfaces
+        if candidates:
+            _, interface = candidates[0]
+            return str(interface.ip), interface.network
+        raise OSError(
+            "Ative o Wi-Fi ou o ponto de acesso do aparelho e tente novamente."
+        )
+
+    for interface_name, interface in interfaces:
+        if interface.ip == parsed_address:
+            if interface_name.startswith(("rmnet", "ccmni", "pdp", "wwan", "tun", "tap")):
+                raise OSError("A rota selecionada não é uma interface Wi-Fi/LAN apropriada.")
+            return address, interface.network
     raise OSError("Não foi possível identificar a sub-rede da interface ativa.")
 
 

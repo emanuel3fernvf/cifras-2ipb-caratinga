@@ -19,10 +19,12 @@ Android até que esse fluxo seja testado no aparelho.
 
 ## A. Preparação do celular e do ambiente
 
-1. **Conectar à rede Wi-Fi que será usada.** O celular servidor e os aparelhos
-   clientes devem estar na mesma rede. Não configurar encaminhamento de portas
-   no roteador. Se os aparelhos não se enxergarem, verificar se a rede tem
-   isolamento entre clientes (client/AP isolation).
+1. **Conectar os aparelhos à rede que será usada.** O celular servidor pode
+   conectar-se ao Wi-Fi/hotspot de outro aparelho, ou ele próprio pode ativar
+   seu hotspot para os clientes. Os clientes devem conectar-se à rede anunciada
+   pelo servidor. Não configurar encaminhamento de portas no roteador. Se os
+   aparelhos não se enxergarem, verificar se a rede tem isolamento entre
+   clientes (client/AP isolation).
 
 2. **Instalar Termux de uma fonte oficial.** Usar a página de instalação do
    projeto Termux:
@@ -90,8 +92,11 @@ Android até que esse fluxo seja testado no aparelho.
    bash termux/iniciar_servidor.sh
    ```
 
-   O script exige Python 3.10 ou superior. O servidor identifica a rota IPv4
-   privada ativa, vincula-se somente a esse IP e informa a URL e a porta.
+   O script exige Python 3.10 ou superior. O servidor identifica o IP privado
+   da interface Wi-Fi/hotspot, vincula-se somente a esse IP e informa a URL e a
+   porta. Ao usar o hotspot do próprio aparelho, o servidor pode usar a
+   interface Wi-Fi mesmo quando a rota de internet passa pelos dados móveis.
+   Conecte os clientes à rede indicada na URL.
    `PORT=8765 bash termux/iniciar_servidor.sh` permite escolher outra porta. O
    modo usual do computador continua em `127.0.0.1`.
 
@@ -162,9 +167,10 @@ Android até que esse fluxo seja testado no aparelho.
 
 ## D. Uso normal e encerramento
 
-17. **Para iniciar em cada sessão:** conectar o telefone ao Wi-Fi, abrir
-    Termux, entrar na pasta do projeto e executar `bash termux/iniciar_servidor.sh`.
-    Conferir a URL e o status informados.
+17. **Para iniciar em cada sessão:** conectar o telefone ao Wi-Fi de outro
+    aparelho ou ativar o hotspot do próprio telefone; abrir Termux, entrar na
+    pasta do projeto e executar `bash termux/iniciar_servidor.sh`. Conferir a
+    URL e o status informados.
 
 18. **Sincronização:** não há ação “Sincronizar agora” nesta versão. As
     alterações permanecem apenas na cópia local do aparelho.

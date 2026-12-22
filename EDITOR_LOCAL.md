@@ -51,7 +51,7 @@ python3 local_editor_server.py --port 8765 --root /caminho/da/copia
 `--port` usa `8000` por padrão. `--root` usa por padrão o diretório em que
 `local_editor_server.py` está localizado. `Ctrl+C` encerra o processo.
 
-## Android e rede Wi-Fi local
+## Android, Wi-Fi e hotspot
 
 No Termux, instale Python e inicie o modo LAN explicitamente:
 
@@ -71,18 +71,21 @@ sessão administrativa HTTP-only fica ativa no servidor até a saída explícita
 30 minutos sem atividade administrativa. A senha não é armazenada no navegador
 nem enviada em URLs. A senha não deve ser reutilizada em outros serviços.
 
-O modo `--lan` detecta a rota IPv4 privada ativa, vincula-se somente ao IP dessa
-interface e rejeita clientes fora da sub-rede detectada, além de validar o
-cabeçalho `Host`. As páginas e leituras ficam abertas aos dispositivos dessa
-sub-rede; todas as operações de criação, edição, exclusão, importação e
-administração exigem autenticação no servidor. As páginas e endpoints de leitura
-continuam abertos; os scripts das cifras consultam a sessão antes de exibir os
-controles de edição. O modo padrão do PC continua restrito a loopback e não
-solicita senha.
+O modo `--lan` detecta a interface Wi-Fi ou hotspot com IPv4 privado e vincula-se
+somente ao IP dessa interface. Isso também permite iniciar o servidor quando o
+próprio aparelho Termux está compartilhando a internet por hotspot e a rota de
+internet usa dados móveis. Os clientes devem conectar-se ao Wi-Fi/hotspot cujo
+endereço o servidor anunciar. O servidor rejeita clientes fora da sub-rede
+detectada e valida o cabeçalho `Host`. As páginas e leituras ficam abertas aos
+dispositivos dessa sub-rede; todas as operações de criação, edição, exclusão,
+importação e administração exigem autenticação no servidor. As páginas e
+endpoints de leitura continuam abertos; os scripts das cifras consultam a sessão
+antes de exibir os controles de edição. O modo padrão do PC continua restrito a
+loopback e não solicita senha.
 
 O servidor imprime a URL com o IP e a porta detectados. Abra essa URL em outro
-aparelho conectado à mesma rede Wi-Fi. Se o IP mudar, encerre e inicie o
-servidor novamente. Se a porta estiver ocupada, escolha outra com
+aparelho conectado ao Wi-Fi/hotspot usado pelo servidor. Se o IP mudar, encerre
+e inicie o servidor novamente. Se a porta estiver ocupada, escolha outra com
 `PORT=8765 bash termux/iniciar_servidor.sh`. Não configure encaminhamento de
 portas no roteador. Não há TLS: a senha e o conteúdo trafegam sem criptografia;
 use somente uma rede confiável, nunca uma rede pública. A leitura não exige
@@ -100,10 +103,10 @@ senha para os demais clientes da sub-rede.
    automaticamente para HTTPS. Esse erro ao usar HTTPS é incompatibilidade de
    protocolo, não certificado ausente.
 4. Se o endereço HTTP também não abrir, verifique se o Termux ainda está ativo,
-   se o IP anunciado continua igual, se os dois dispositivos estão na mesma
-   rede/sub-rede e se a rede não está isolando clientes Wi-Fi. Reinicie o
-   servidor para anunciar o IP atual e tente novamente. Não exponha a porta à
-   internet nem configure encaminhamento no roteador.
+   se o IP anunciado continua igual, se o cliente está conectado ao Wi-Fi ou
+   hotspot anunciado e se a rede não está isolando clientes. Reinicie o servidor
+   para anunciar o IP atual e tente novamente. Não exponha a porta à internet
+   nem configure encaminhamento no roteador.
 
 Android pode suspender ou encerrar o Termux, especialmente com a tela apagada.
 Mantenha o Termux aberto durante o uso e ajuste a otimização de bateria apenas
