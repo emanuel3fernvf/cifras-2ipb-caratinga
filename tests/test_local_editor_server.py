@@ -517,7 +517,12 @@ class HttpAdapterTests(unittest.TestCase):
         output = io.StringIO()
         catalog_url = "http://192.168.1.25:8765/catalogo.html"
         qr_output = "QR CODE\n"
+        fake_qr = mock.Mock()
+        fake_qr.terminal.side_effect = lambda compact: print(qr_output, end="")
+        fake_segno = mock.Mock()
+        fake_segno.make.return_value = fake_qr
         with (
+            mock.patch.dict("sys.modules", {"segno": fake_segno}),
             mock.patch(
                 "local_editor_server._lan_ipv4_network",
                 return_value=("192.168.1.25", ipaddress.ip_network("192.168.1.0/24")),
@@ -527,10 +532,6 @@ class HttpAdapterTests(unittest.TestCase):
                 return_value=mock.Mock(),
             ),
             mock.patch("local_editor_server.create_server", return_value=fake_server),
-            mock.patch(
-                "local_editor_server.subprocess.run",
-                return_value=mock.Mock(stdout=qr_output),
-            ) as run,
             redirect_stdout(output),
         ):
             result = server.main(
@@ -555,27 +556,19 @@ class HttpAdapterTests(unittest.TestCase):
                 server._terminal_link(catalog_url),
                 f"\x1b]8;;{catalog_url}\x1b\\{catalog_url}\x1b]8;;\x1b\\",
             )
-        run.assert_called_once_with(
-            ["qrencode", "-t", "ANSIUTF8", catalog_url],
-            capture_output=True,
-            check=True,
-            text=True,
-            timeout=5,
-        )
+        fake_segno.make.assert_called_once_with(catalog_url)
+        fake_qr.terminal.assert_called_once_with(compact=True)
         fake_server.server_close.assert_called_once_with()
 
-    def test_missing_qrencode_reports_install_instructions(self) -> None:
+    def test_missing_segno_reports_install_instructions(self) -> None:
         error_output = io.StringIO()
         with (
-            mock.patch(
-                "local_editor_server.subprocess.run",
-                side_effect=FileNotFoundError("qrencode"),
-            ),
+            mock.patch.dict("sys.modules", {"segno": None}),
             redirect_stderr(error_output),
         ):
             server._print_terminal_qr("http://192.168.1.25:8000/catalogo.html")
 
-        self.assertIn("pkg install qrencode", error_output.getvalue())
+        self.assertIn("python -m pip install segno", error_output.getvalue())
 
 
 class LanNetworkDetectionTests(unittest.TestCase):

@@ -1301,27 +1301,20 @@ def _terminal_link(url: str) -> str:
 
 def _print_terminal_qr(url: str) -> None:
     try:
-        result = subprocess.run(
-            ["qrencode", "-t", "ANSIUTF8", url],
-            capture_output=True,
-            check=True,
-            text=True,
-            timeout=5,
-        )
-    except FileNotFoundError:
+        import segno
+    except ModuleNotFoundError as exc:
+        if exc.name != "segno":
+            raise
         print(
-            "QR Code indisponível. Instale no Termux com `pkg install qrencode`.",
+            "QR Code indisponível. Instale no Termux com `python -m pip install segno`.",
             file=sys.stderr,
         )
         return
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(f"Não foi possível gerar o QR Code do catálogo: {exc}", file=sys.stderr)
-        return
 
-    if not result.stdout:
-        print("O gerador QR não produziu uma imagem para o catálogo.", file=sys.stderr)
-        return
-    print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+    try:
+        segno.make(url).terminal(compact=True)
+    except (OSError, UnicodeError, ValueError) as exc:
+        print(f"Não foi possível gerar o QR Code do catálogo: {exc}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:

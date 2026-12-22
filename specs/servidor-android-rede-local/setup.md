@@ -12,10 +12,11 @@ terminal, Python e Git. Uma cópia própria do repositório ficará dentro do
 armazenamento privado do Termux. O servidor será iniciado manualmente e os
 outros aparelhos acessarão a URL local informada por ele.
 
-O servidor usa somente a biblioteca padrão para servir páginas e executar o
-CRUD. A importação Cifra Club tem dependências adicionais (Playwright,
-Chromium, pytesseract e Tesseract) e não deve ser considerada compatível com
-Android até que esse fluxo seja testado no aparelho.
+O núcleo do servidor usa somente a biblioteca padrão para servir páginas e
+executar o CRUD. A exibição opcional do QR Code no terminal usa o pacote Python
+`segno`. A importação Cifra Club tem dependências adicionais
+(Playwright/Chromium, pytesseract e Tesseract) e não deve ser considerada
+compatível com Android até que esse fluxo seja testado no aparelho.
 
 ## A. Preparação do celular e do ambiente
 
@@ -37,7 +38,8 @@ Android até que esse fluxo seja testado no aparelho.
 
    ```sh
    pkg update
-   pkg install python git iproute2 qrencode
+   pkg install python git iproute2
+   python -m pip install segno
    ```
 
    Confirmar as ferramentas:
@@ -62,8 +64,9 @@ Android até que esse fluxo seja testado no aparelho.
    escrita por SSH é feita no passo C, antes de ativar envios ao GitHub.
 
 5. **Conferir versão e dependências do projeto.** O servidor e o CRUD usam
-   somente módulos da biblioteca padrão do Python. A importação Cifra Club
-   depende de Playwright/Chromium, pytesseract, Tesseract e Pillow; não instalar
+   somente módulos da biblioteca padrão do Python; o QR Code do terminal usa
+   `segno`, instalado no passo 3. A importação Cifra Club depende de
+   Playwright/Chromium, pytesseract, Tesseract e Pillow; não instalar
    dependências presumidas nem contar com esse recurso até que sua
    compatibilidade seja validada no Moto G7 Play com Android 10.
 
@@ -98,8 +101,8 @@ Android até que esse fluxo seja testado no aparelho.
    interface Wi-Fi mesmo quando a rota de internet passa pelos dados móveis ou
    não existe uma rota de internet ativa. O terminal também exibe um link
    clicável e o QR Code de `http://IP:PORT/catalogo.html`; para gerar o QR Code,
-   instale `qrencode` junto aos outros pacotes. Conecte os clientes à rede
-   indicada na URL.
+   instale o pacote Python `segno` com `python -m pip install segno`. Conecte os
+   clientes à rede indicada na URL.
    `PORT=8765 bash termux/iniciar_servidor.sh` permite escolher outra porta. O
    modo usual do computador continua em `127.0.0.1`.
 
