@@ -332,6 +332,10 @@ class EventManagerTests(unittest.TestCase):
                 continue
             editor_scripts.append(path)
             self.assertIn("window.ChordEditorLanAuth.getSession()", source)
+            self.assertNotIn(
+                "Para editar esta cifra, valide a senha em configuracoes.html.",
+                source,
+            )
             self.assertLess(
                 source.index("window.ChordEditorLanAuth.getSession()"),
                 source.index("localEditor.enabled = true;"),

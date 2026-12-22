@@ -73,7 +73,7 @@ class CatalogTests(unittest.TestCase):
         for page in scoped_pages:
             with self.subTest(page=page.relative_to(ROOT)):
                 source = page.read_text(encoding="utf-8")
-                self.assertIn('src="../assets/index.js?v=20261216-1"', source)
+                self.assertIn('src="../assets/index.js?v=20261222-2"', source)
                 self.assertIn('href="../assets/index.css?v=20261216-1"', source)
                 self.assertNotRegex(source, r"""(?:src|href)=["']index\.(?:js|css)""")
                 self.assertFalse((page.parent / "index.js").exists())
@@ -117,7 +117,7 @@ class CatalogTests(unittest.TestCase):
         shared_styles = (ROOT / "assets" / "index.css").read_text(encoding="utf-8")
         musical_variant = (ROOT / "assets" / "index-variant-9.js").read_text(encoding="utf-8")
 
-        self.assertIn("?v=20261216-1", loader)
+        self.assertIn("?v=20261222-2", loader)
         self.assertIn("loadScript('pad.js', function () {", loader)
         self.assertIn("else loadScript('reading-controls.js');", loader)
         self.assertIn("event.key === 'ArrowDown'", controls)

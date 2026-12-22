@@ -2120,10 +2120,6 @@
         if (health.mode !== 'lan') return true;
         return window.ChordEditorLanAuth.getSession().then(function (session) {
           if (session.authorized) return true;
-          showLocalEditorNotification(
-            'Para editar esta cifra, valide a senha em configuracoes.html.',
-            'error'
-          );
           return false;
         });
       });
