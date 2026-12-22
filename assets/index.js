@@ -38,9 +38,28 @@
     variant = 1;
   }
 
+  function disableMobileZoom() {
+    if (isIndex || !document.querySelector('body > pre')) return;
+
+    var mobileViewport = window.matchMedia &&
+      (window.matchMedia('(max-width: 639px)').matches ||
+       window.matchMedia('(pointer: coarse)').matches);
+    if (!mobileViewport) return;
+
+    var viewport = document.querySelector('meta[name="viewport"]');
+    if (!viewport) {
+      viewport = document.createElement('meta');
+      viewport.name = 'viewport';
+      document.head.insertBefore(viewport, document.head.firstChild);
+    }
+    viewport.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+  }
+
+  disableMobileZoom();
+
   function loadScript(path, onload) {
     var child = document.createElement('script');
-    child.src = new URL(path + '?v=20261216-1', scriptUrl).href;
+    child.src = new URL(path + '?v=20261222-1', scriptUrl).href;
     if (onload) child.addEventListener('load', onload, { once: true });
     child.addEventListener('error', function () {
       console.error('Não foi possível carregar o recurso compartilhado: ' + path);
