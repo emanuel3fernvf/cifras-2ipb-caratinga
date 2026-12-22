@@ -119,7 +119,7 @@ class CatalogTests(unittest.TestCase):
         musical_variant = (ROOT / "assets" / "index-variant-9.js").read_text(encoding="utf-8")
 
         self.assertIn("loadScript('pad.js', function () {", loader)
-        self.assertIn("if (!isIndex) loadScript('reading-controls.js');", loader)
+        self.assertIn("else loadScript('reading-controls.js');", loader)
         self.assertIn("event.key === 'ArrowDown'", controls)
         self.assertIn("event.key !== 'ArrowUp'", controls)
         self.assertIn("event.key === 'Escape'", controls)
@@ -127,7 +127,14 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("var maxFontSizePercent = 200;", controls)
         self.assertIn("var fontSizeStep = 5;", controls)
         self.assertIn("window.localStorage.setItem(fontSizeStorageKey", controls)
+        self.assertIn("print-options-toggle", controls)
+        self.assertIn("Colunas por página:", controls)
+        self.assertIn("window.print();", controls)
+        self.assertIn("--print-column-count", controls)
         self.assertIn(".strophe.is-keyboard-selected", shared_styles)
+        self.assertIn(".print-options-menu[hidden]", shared_styles)
+        self.assertIn("column-count: var(--print-column-count, 1);", shared_styles)
+        self.assertIn("column-fill: auto;", shared_styles)
         self.assertNotIn("handleStropheNavigationKeyDown", musical_variant)
         self.assertNotIn("createFontSizeControls", musical_variant)
 
