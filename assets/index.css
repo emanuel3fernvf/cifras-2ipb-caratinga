@@ -49,6 +49,10 @@ body > pre {
     content: "";
 }
 
+.musical-scene-dialogue {
+    font-size: 1.2em;
+}
+
 .font-size-controls {
     align-items: center;
 }
